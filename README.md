@@ -2,57 +2,53 @@
 
 [简体中文](README.zh-CN.md)
 
-Slurm Panel is a web interface for [Slurm Workload Manager](https://slurm.schedmd.com/). It connects to an existing cluster through `slurmrestd` to manage jobs, nodes, partitions, and accounting resources. It is available as a Web application and a Wails desktop application. The interface defaults to English. Select **简体中文** in the sidebar to switch languages.
+Slurm Panel is a desktop and browser dashboard for [Slurm Workload Manager](https://slurm.schedmd.com/). Connect to an existing cluster through `slurmrestd` to manage jobs, nodes, partitions, and accounting resources. Both versions use the same dashboard, with English by default and Simplified Chinese available from the sidebar.
 
-## Quick start
+## Get started
 
-For a source checkout, install Go 1.26 or later. The Web version requires a modern browser. Both versions need an accessible Slurm REST API and a Slurm JWT.
+### Desktop app
+
+Run Slurm Panel in a dedicated window on Windows x64, macOS (Apple Silicon or Intel), or Linux (amd64 or arm64). Desktop builds are supported by the current source for v0.2.0. See the [desktop guide](docs/desktop.md) for platform requirements, source builds, and packaging. Published downloads, when available, appear on the [Releases page](https://github.com/SlurmKit/slurm-panel/releases). To try the desktop app from a checkout, install Go 1.26 or later and the system WebView listed in the guide, then run `go run -tags purego ./apps/desktop` from the repository root.
+
+### Browser app
+
+To run the published container image, start Docker and run the following from the repository root. Compose currently defaults to the published `0.1.4` image.
 
 ```bash
-git clone https://github.com/SlurmKit/slurm-panel.git
-cd slurm-panel
+docker compose up -d
+```
+
+To run the current source instead, install Go 1.26 or later and run:
+
+```bash
 go run ./apps/server
 ```
 
-Open [http://127.0.0.1:8765](http://127.0.0.1:8765), enter the API endpoint and a Slurm JWT, then select **Connect to cluster**. On a host where you have a Slurm identity, run `scontrol token lifespan=86400` to create a token valid for 24 hours. The connection form accepts either the JWT or the full `SLURM_JWT=...` assignment.
+Open [http://127.0.0.1:8765](http://127.0.0.1:8765) in a modern browser. The [deployment guide](docs/deployment.md) covers building an image from source, Portainer, offline deployment, and reverse proxies.
 
-To use the published container image, run `docker compose up -d` from the repository root. The supplied Compose file publishes the panel on `127.0.0.1:8765` by default.
+### Connect to Slurm
 
-For the desktop app, see [desktop installation and builds](docs/desktop.md).
+1. Enter the URL of a reachable Slurm REST API, including any gateway path prefix.
+2. Paste your Slurm JWT. The form accepts either the token itself or the full `SLURM_JWT=...` assignment. If your cluster permits user-generated tokens, run `scontrol token lifespan=86400` in your Slurm environment to request a token valid for 24 hours.
+3. Select **Connect to cluster**. Slurm Panel discovers the available API versions and operations from OpenAPI. Your cluster's API and Slurm permissions determine what you can see and change.
 
-## Features
+## What you can manage
 
-| Resources | Operations |
-| --- | --- |
-| Jobs and history | Submit, edit, cancel, and requeue jobs, request allocations, and view job history |
-| Nodes and partitions | Inspect nodes, add dynamic nodes, drain and resume nodes, and configure partitions |
-| Accounts, users, and associations | Browse account hierarchies, manage membership, and edit association limits |
-| Reservations, licenses, and fair share | Manage reservations and inspect license usage and shares |
-| QoS and accounting resources | Manage QoS, clusters, node instances, trackable resources, and workload keys |
-| Controller and accounting service | Check connectivity and statistics, inspect configuration, and reload the controller |
-
-Slurm Panel discovers resources and operations from the server's OpenAPI document. The operations you see depend on the cluster's API. Your Slurm permissions determine which operations you can run.
+- **Jobs and allocations** — submit, edit, cancel, or requeue jobs, request allocations, and review job history.
+- **Nodes and partitions** — inspect nodes, create dynamic nodes, drain or resume nodes, and configure partitions.
+- **Accounts and scheduling policy** — browse account hierarchies, manage users and associations, edit limits, and review QoS, reservations, licenses, and fair share.
+- **Cluster operations** — check controller and accounting service connectivity, inspect configuration and statistics, and reload the controller where permitted.
 
 ## Documentation
 
-- [Desktop installation and builds](docs/desktop.md) covers Windows, macOS, and Linux.
-- [Deployment](docs/deployment.md) covers containers, Portainer, offline images, reverse proxies, and embedding.
-- [Usage](docs/usage.md) covers connections, API versions, resource operations, and compatibility.
-- [Architecture](docs/architecture.md) describes the shared interface, HTTP server, and Wails desktop integration.
-- [Releases](https://github.com/SlurmKit/slurm-panel/releases) lists published desktop packages, container images, offline archives, and checksums.
-- [Issues](https://github.com/SlurmKit/slurm-panel/issues) tracks bug reports and feature requests.
-
-## Repository layout
-
-| Path | Purpose |
+| Guide | Topics |
 | --- | --- |
-| `packages/ui/` | Static dashboard, reusable forms, translations, and Slurm API client |
-| `apps/server/` | Standalone Go HTTP server for browser and container deployments |
-| `apps/desktop/` | Wails desktop application and package metadata |
-| `internal/panel/` | Shared HTTP handler for dashboard assets and Slurm API forwarding |
-| `docs/` | English documentation and Simplified Chinese guides |
-| `Dockerfile`, `compose.yaml` | Container build and deployment |
-| `.github/workflows/image.yml`, `VERSION` | Build checks, desktop packaging, and releases |
+| [Desktop](docs/desktop.md) | System WebView requirements, installation, and packaging |
+| [Deployment](docs/deployment.md) | Containers, offline images, reverse proxies, and embedding |
+| [Usage](docs/usage.md) | Credentials, API versions, resource operations, and link parameters |
+| [Architecture](docs/architecture.md) | Shared dashboard, Go backend, and Wails integration |
+
+The dashboard lives in `packages/ui/`. The browser and desktop entry points are `apps/server/` and `apps/desktop/`, with shared request handling in `internal/panel/`. Report bugs or request features through [GitHub Issues](https://github.com/SlurmKit/slurm-panel/issues).
 
 ## License
 
