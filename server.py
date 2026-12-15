@@ -150,12 +150,11 @@ class Handler(BaseHTTPRequestHandler):
             upstream.close()
 
     def handle_request(self):
-        port = self.server.server_port
-        hosts = {f"127.0.0.1:{port}", f"localhost:{port}"}
+        host = self.headers.get("Host", "")
         if args.public_origin:
-            hosts.add(urlsplit(args.public_origin).netloc)
-        if self.headers.get("Host") not in hosts:
-            return self.reply(403, b'{"error":"Local access only"}')
+            port = self.server.server_port
+            if host not in {urlsplit(args.public_origin).netloc, f"localhost:{port}", f"127.0.0.1:{port}"}:
+                return self.reply(403, b'{"error":"Host does not match --public-origin. Use the configured panel URL or check the proxy Host header."}')
         if self.command == "GET" and urlsplit(self.path).path in files:
             filename, mime = files[urlsplit(self.path).path]
             return self.reply(200, (root / filename).read_bytes(), mime)
@@ -165,8 +164,8 @@ class Handler(BaseHTTPRequestHandler):
             )
         if self.path == "/connections" or self.path.startswith("/api/"):
             origin = self.headers.get("Origin")
-            expected = args.public_origin or "http://" + self.headers["Host"]
-            if origin not in (None, expected) or self.headers.get("X-Panel-Request") != "1":
+            origins = {args.public_origin} if args.public_origin else {"http://" + host, "https://" + host}
+            if (origin is not None and origin not in origins) or self.headers.get("X-Panel-Request") != "1":
                 return self.reply(403, b'{"error":"Panel request required"}')
             if self.command == "POST" and self.path == "/connections":
                 return self.connect_cluster()

@@ -14,16 +14,24 @@ python3 server.py
 
 本机服务按标签页的连接 ID 转发 Slurm 请求。每次连接都使用页面填写的地址，支持网关路径前缀。刷新时会重新验证令牌。服务端在内存中保存连接 ID 和地址，令牌只随当前请求转发。可用 `--endpoint` 预填地址。
 
-默认监听本机回环接口。通过 `--public-origin` 共享部署时，用可重复的 `--allow-endpoint` 指定允许转发的完整集群地址；只提供 `--endpoint` 时使用该地址作为允许列表。仅部署前端静态文件时仍使用浏览器直连，跨域需要集群支持 CORS。
+Python 服务默认监听 `127.0.0.1:8765`。通过 `--bind` 选择监听接口，`--port` 设置端口，例如 `python3 server.py --bind 0.0.0.0 --port 8765`。反向代理应保留原始 Host。需要固定外部来源时可设置 `--public-origin`，并通过 `--allow-endpoint` 或 `--endpoint` 指定集群。
 
 ### 容器启动
+
+在仓库目录运行 Docker Compose 即可启动面板：
+
+```bash
+docker compose up -d
+```
+
+打开 http://127.0.0.1:8765，在网页中填写集群地址和令牌。Compose 默认仅在宿主机回环地址发布端口。在 Stack 环境变量中设置 `PANEL_BIND_IP` 为宿主机内网 IP 或 `0.0.0.0` 可调整发布范围。停止并移除容器可运行 `docker compose down`。
 
 GitHub Actions 在推送与 `VERSION` 对应的附注版本标签后构建 Linux/amd64 镜像。每个 [Release](https://github.com/SlurmKit/slurm-panel/releases) 提供已测试镜像的压缩包、SHA-256 校验文件及运行命令。下载附件并执行以下命令。
 
 ```bash
-sha256sum -c slurm-panel-v0.1.3-linux-amd64.tar.gz.sha256
-docker load -i slurm-panel-v0.1.3-linux-amd64.tar.gz
-docker run --rm -p 127.0.0.1:8765:8765 ghcr.io/slurmkit/slurm-panel:0.1.3
+sha256sum -c slurm-panel-v0.1.4-linux-amd64.tar.gz.sha256
+docker load -i slurm-panel-v0.1.4-linux-amd64.tar.gz
+docker run --rm -p 127.0.0.1:8765:8765 ghcr.io/slurmkit/slurm-panel:0.1.4
 ```
 
 打开 http://127.0.0.1:8765 并填写集群地址。共享部署时可在镜像名后传入 `--public-origin` 和 `--allow-endpoint`。

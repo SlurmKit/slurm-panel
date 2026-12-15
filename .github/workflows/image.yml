@@ -47,6 +47,13 @@ jobs:
           url=http://127.0.0.1:8765
           curl -fsS --retry 10 --retry-delay 1 --retry-all-errors "$url/" -o page.html
           cmp page.html index.html
+          for origin in http://192.0.2.10:8765 https://panel.example; do
+            host=${origin#*://}
+            curl -fsS -H "Host: $host" "$url/" | cmp - index.html
+            curl -fsS -H "Host: $host" -H "Origin: $origin" -H 'X-Panel-Request: 1' \
+              -H 'Content-Type: application/json' -d '{"endpoint":"https://example.invalid"}' \
+              "$url/connections" | jq -e '.id | length > 0'
+          done
           for file in app.js form.js style.css; do curl -fsS "$url/$file" | cmp - "$file"; done
           curl -fsS "$url/settings" | jq -e '.forwarding == true'
           curl -fsS -H 'X-Panel-Request: 1' -H 'Content-Type: application/json' \
