@@ -16,25 +16,41 @@ python3 server.py
 
 Python 服务默认监听 `127.0.0.1:8765`。通过 `--bind` 选择监听接口，`--port` 设置端口，例如 `python3 server.py --bind 0.0.0.0 --port 8765`。反向代理应保留原始 Host。需要固定外部来源时可设置 `--public-origin`，并通过 `--allow-endpoint` 或 `--endpoint` 指定集群。
 
-### 容器启动
+### Portainer 部署或升级
 
-在仓库目录运行 Docker Compose 即可启动面板：
+[v0.1.4](https://github.com/SlurmKit/slurm-panel/releases/tag/v0.1.4) 支持通过服务器 IP 或域名打开面板。以下 Stack 使用已核验的内部 Harbor 代理镜像，在宿主机所有网络接口上发布端口 8765。
+
+```yaml
+services:
+  slurm-panel:
+    image: harbor.visodom.com/ghcr/slurmkit/slurm-panel:0.1.4@sha256:3a2c3c68cb85b1337578659189049d9fca5cb3e5b36945dce1b2dd0abae2763d
+    platform: linux/amd64
+    ports:
+      - "8765:8765"
+    restart: always
+```
+
+在 Portainer 的 **Stacks** 中创建 Stack 并部署。已有 v0.1.3 的用户可在原 Stack 的 **Editor** 中更新镜像和端口映射，点击 **Update the stack**。打开 `http://服务器IP:8765`，在网页中填写容器可访问的 Slurm REST API 地址和令牌。
+
+如果旧 Stack 为解决 `Local access only` 设置了 `--public-origin`，升级后可移除该参数，按不同 IP 或域名访问。需要固定入口时可继续使用。反向代理应转发浏览器原始 Host，包括非默认端口。
+
+### Docker Compose 与离线启动
+
+仓库中的 [compose.yaml](compose.yaml) 使用 GHCR 镜像，默认仅在本机发布端口。在仓库目录运行：
 
 ```bash
 docker compose up -d
 ```
 
-打开 http://127.0.0.1:8765，在网页中填写集群地址和令牌。Compose 默认仅在宿主机回环地址发布端口。在 Stack 环境变量中设置 `PANEL_BIND_IP` 为宿主机内网 IP 或 `0.0.0.0` 可调整发布范围。停止并移除容器可运行 `docker compose down`。
+打开 http://127.0.0.1:8765。使用 `PANEL_BIND_IP=0.0.0.0 docker compose up -d` 可在所有 IPv4 接口发布端口，也可将该值改为宿主机的内网 IP。停止并移除容器可运行 `docker compose down`。
 
-GitHub Actions 在推送与 `VERSION` 对应的附注版本标签后构建 Linux/amd64 镜像。每个 [Release](https://github.com/SlurmKit/slurm-panel/releases) 提供已测试镜像的压缩包、SHA-256 校验文件及运行命令。下载附件并执行以下命令。
+离线部署时，从 [GitHub Release](https://github.com/SlurmKit/slurm-panel/releases/tag/v0.1.4) 下载 Linux/amd64 镜像压缩包和同名校验文件，放入同一目录后运行：
 
 ```bash
 sha256sum -c slurm-panel-v0.1.4-linux-amd64.tar.gz.sha256
 docker load -i slurm-panel-v0.1.4-linux-amd64.tar.gz
 docker run --rm -p 127.0.0.1:8765:8765 ghcr.io/slurmkit/slurm-panel:0.1.4
 ```
-
-打开 http://127.0.0.1:8765 并填写集群地址。共享部署时可在镜像名后传入 `--public-origin` 和 `--allow-endpoint`。
 
 ### API 版本
 
