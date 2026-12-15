@@ -18,10 +18,12 @@ python3 server.py
 
 ### 容器启动
 
-GitHub Actions 在推送与 `VERSION` 对应的附注版本标签后构建 Linux/amd64 镜像。每个 [Release](https://github.com/SlurmKit/slurm-panel/releases) 提供带 digest 的完整运行命令。
+GitHub Actions 在推送与 `VERSION` 对应的附注版本标签后构建 Linux/amd64 镜像。每个 [Release](https://github.com/SlurmKit/slurm-panel/releases) 提供已测试镜像的压缩包、SHA-256 校验文件及运行命令。下载附件并执行以下命令。
 
 ```bash
-docker run --rm -p 127.0.0.1:8765:8765 ghcr.io/slurmkit/slurm-panel:0.1.2
+sha256sum -c slurm-panel-v0.1.3-linux-amd64.tar.gz.sha256
+docker load -i slurm-panel-v0.1.3-linux-amd64.tar.gz
+docker run --rm -p 127.0.0.1:8765:8765 ghcr.io/slurmkit/slurm-panel:0.1.3
 ```
 
 打开 http://127.0.0.1:8765 并填写集群地址。共享部署时可在镜像名后传入 `--public-origin` 和 `--allow-endpoint`。

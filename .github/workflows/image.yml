@@ -53,19 +53,35 @@ jobs:
             -d '{"endpoint":"https://example.invalid"}' "$url/connections" | jq -e '.id | length > 0'
       - name: Publish and record digest
         run: |
-          if [[ "$NEW_IMAGE" == true ]]; then docker push "$IMAGE"; fi
-          docker pull "$IMAGE"
-          ref=$(docker inspect -f '{{index .RepoDigests 0}}' "$IMAGE")
-          digest=${ref##*@}
-          [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]
-          reference="$IMAGE@$digest"
-          docker pull "$reference"
+          archive=slurm-panel-${GITHUB_REF_NAME}-linux-amd64.tar.gz
+          docker save "$IMAGE" | gzip -1 > "$archive"
+          sha256sum "$archive" > "$archive.sha256"
+          if [[ "$NEW_IMAGE" != true ]] || docker push "$IMAGE" > push.log 2>&1; then
+            docker pull "$IMAGE"
+            ref=$(docker inspect -f '{{index .RepoDigests 0}}' "$IMAGE")
+            digest=${ref##*@}
+            [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]
+            reference="$IMAGE@$digest"
+            docker pull "$reference"
+            distribution="GHCR: \`$reference\`"
+          elif grep -qi denied push.log; then
+            echo "::warning::GHCR denied publication. Distributing the tested image as a release asset."
+            reference="$IMAGE"
+            distribution="GHCR denied publication. Download the release archive and load it before running."
+          else
+            cat push.log
+            exit 1
+          fi
           cat > release.md <<NOTES
           Slurm Panel $(cat VERSION) · Linux/amd64
 
           Source commit: `$REV`
 
-          Image: `$reference`
+          $distribution
+
+          Verify: \`sha256sum -c $archive.sha256\`
+
+          Load: \`docker load -i $archive\`
 
           Run locally: `docker run --rm -p 127.0.0.1:8765:8765 $reference`
 
@@ -74,5 +90,5 @@ jobs:
           if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
             gh release view "$GITHUB_REF_NAME" --json body --jq .body | grep -F "$reference"
           else
-            gh release create "$GITHUB_REF_NAME" --generate-notes --verify-tag --title "$GITHUB_REF_NAME" --notes-file release.md
+            gh release create "$GITHUB_REF_NAME" --generate-notes --verify-tag --title "$GITHUB_REF_NAME" --notes-file release.md "$archive" "$archive.sha256"
           fi
