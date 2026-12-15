@@ -75,7 +75,7 @@ jobs:
           cat > release.md <<NOTES
           Slurm Panel $(cat VERSION) · Linux/amd64
 
-          Source commit: `$REV`
+          Source commit: \`$REV\`
 
           $distribution
 
@@ -83,7 +83,7 @@ jobs:
 
           Load: \`docker load -i $archive\`
 
-          Run locally: `docker run --rm -p 127.0.0.1:8765:8765 $reference`
+          Run locally: \`docker run --rm -p 127.0.0.1:8765:8765 $reference\`
 
           [Build and container checks]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)
           NOTES
