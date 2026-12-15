@@ -21,7 +21,9 @@ jobs:
         run: |
           version=$(cat VERSION)
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$GITHUB_REF_NAME" == "v$version" ]]
-          test "$(git cat-file -t "$GITHUB_REF")" = tag
+          tag_object=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$GITHUB_REF_NAME" --jq 'select(.object.type == "tag") | .object.sha')
+          test -n "$tag_object"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/tags/$tag_object" --jq .object.sha)" = "$(git rev-parse HEAD)"
           git merge-base --is-ancestor HEAD origin/main
           echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}:$version" >> "$GITHUB_ENV"
           echo "REV=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
@@ -60,8 +62,6 @@ jobs:
           cat > release.md <<NOTES
           Slurm Panel $(cat VERSION) · Linux/amd64
 
-          Includes the updated connection settings and independent table column selection.
-
           Source commit: `$REV`
 
           Image: `$reference`
@@ -73,5 +73,5 @@ jobs:
           if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
             gh release view "$GITHUB_REF_NAME" --json body --jq .body | grep -F "$reference"
           else
-            gh release create "$GITHUB_REF_NAME" --verify-tag --title "$GITHUB_REF_NAME" --notes-file release.md
+            gh release create "$GITHUB_REF_NAME" --generate-notes --verify-tag --title "$GITHUB_REF_NAME" --notes-file release.md
           fi

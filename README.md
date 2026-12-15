@@ -21,7 +21,7 @@ python3 server.py
 GitHub Actions 在推送与 `VERSION` 对应的附注版本标签后构建 Linux/amd64 镜像。每个 [Release](https://github.com/SlurmKit/slurm-panel/releases) 提供带 digest 的完整运行命令。
 
 ```bash
-docker run --rm -p 127.0.0.1:8765:8765 ghcr.io/slurmkit/slurm-panel:0.1.0
+docker run --rm -p 127.0.0.1:8765:8765 ghcr.io/slurmkit/slurm-panel:0.1.1
 ```
 
 打开 http://127.0.0.1:8765 并填写集群地址。共享部署时可在镜像名后传入 `--public-origin` 和 `--allow-endpoint`。
