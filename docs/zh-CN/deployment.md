@@ -2,9 +2,9 @@
 
 [English](../deployment.md)
 
-## Python 服务
+## Go HTTP 服务
 
-从仓库根目录运行 `python3 server.py`。服务默认监听 `127.0.0.1:8765`。通过 `--bind` 和 `--port` 可以调整监听地址与端口，通过 `--endpoint` 可以预填 Slurm REST API 地址。完整选项见 `python3 server.py --help`。
+从仓库根目录运行 `go run ./apps/server`。服务默认监听 `127.0.0.1:8765`。通过 `--bind` 和 `--port` 可以调整监听地址与端口，通过 `--endpoint` 可以预填 Slurm REST API 地址。完整选项见 `go run ./apps/server --help`。
 
 服务按照浏览器标签页的连接 ID 转发请求，支持包含网关路径前缀的上游地址。服务端在内存中保存连接 ID 与上游地址，JWT 随各次请求转发。
 
@@ -18,7 +18,12 @@
 docker compose up -d
 ```
 
-默认访问 [http://127.0.0.1:8765](http://127.0.0.1:8765)。设置 `PANEL_BIND_IP` 可发布到指定内网地址，设置为 `0.0.0.0` 可发布到所有 IPv4 接口。使用 `docker compose down` 停止并移除容器。要构建当前检出的源码，运行 `docker build -t slurm-panel:local .`。
+默认访问 [http://127.0.0.1:8765](http://127.0.0.1:8765)。设置 `PANEL_BIND_IP` 可发布到指定内网地址，设置为 `0.0.0.0` 可发布到所有 IPv4 接口。使用 `docker compose down` 停止并移除容器。运行以下命令可构建并启动当前检出的源码。
+
+```bash
+docker build -t slurm-panel:local .
+PANEL_IMAGE=slurm-panel:local docker compose up -d
+```
 
 ## Portainer
 
@@ -50,7 +55,7 @@ docker run --rm -p 127.0.0.1:8765:8765 ghcr.io/slurmkit/slurm-panel:0.1.4
 
 ## 静态托管与嵌入
 
-Python 服务和容器均直接提供 `packages/ui/` 中的文件。静态托管时，将 `packages/ui/` 作为站点目录。静态模式由浏览器直接请求 Slurm REST API，上游需允许来自面板站点的跨域请求。静态站点的 iframe 访问范围由托管服务的 CSP `frame-ancestors` 配置决定。
+HTTP 服务和容器均直接提供 `packages/ui/` 中的文件。静态托管时，将 `packages/ui/` 作为站点目录。静态模式由浏览器直接请求 Slurm REST API，上游需允许来自面板站点的跨域请求。静态站点的 iframe 访问范围由托管服务的 CSP `frame-ancestors` 配置决定。
 
 嵌入时可在链接中预填 API 地址和目标页面。JWT 由用户在面板中输入。
 
@@ -63,10 +68,10 @@ Python 服务和容器均直接提供 `packages/ui/` 中的文件。静态托管
 ></iframe>
 ```
 
-使用 Python 服务时，默认允许同源嵌入。通过 `--frame-origin` 可添加允许的父页面来源，该参数可重复使用。父站点的 CSP 也需允许嵌入面板。
+使用 HTTP 服务时，默认允许同源嵌入。通过 `--frame-origin` 可添加允许的父页面来源，该参数可重复使用。父站点的 CSP 也需允许嵌入面板。
 
 ```bash
-python3 server.py --endpoint https://slurm.example.com \
+go run ./apps/server --endpoint https://slurm.example.com \
   --public-origin https://panel.example.com \
   --frame-origin https://portal.example.com
 ```

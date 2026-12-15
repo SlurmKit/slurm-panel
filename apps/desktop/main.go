@@ -1,0 +1,41 @@
+package main
+
+import (
+	"flag"
+	"log"
+
+	"github.com/SlurmKit/slurm-panel/internal/panel"
+	"github.com/wailsapp/wails/v3/pkg/application"
+)
+
+func main() {
+	endpoint := flag.String("endpoint", "", "Default Slurm REST API endpoint")
+	flag.Parse()
+
+	// The handler runs inside Wails' asset server. No local TCP port is needed.
+	handler, err := panel.New(panel.Config{Endpoint: *endpoint, Desktop: true})
+	if err != nil {
+		log.Fatal(err)
+	}
+	app := application.New(application.Options{
+		Name:        "Slurm Panel",
+		Description: "Desktop dashboard for Slurm Workload Manager",
+		Assets: application.AssetOptions{
+			Handler:        handler,
+			DisableLogging: true,
+		},
+		Mac: application.MacOptions{ApplicationShouldTerminateAfterLastWindowClosed: true},
+	})
+	app.Window.NewWithOptions(application.WebviewWindowOptions{
+		Title:                      "Slurm Panel",
+		URL:                        "/",
+		Width:                      1280,
+		Height:                     840,
+		MinWidth:                   360,
+		MinHeight:                  540,
+		DefaultContextMenuDisabled: true,
+	})
+	if err := app.Run(); err != nil {
+		log.Fatal(err)
+	}
+}

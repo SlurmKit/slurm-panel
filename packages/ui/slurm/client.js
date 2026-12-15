@@ -14,7 +14,8 @@ export function normalize(input) {
 }
 
 export function createSlurmClient(hostUrl, fetchRequest = fetch) {
-  const baseUrl = ["http:", "https:"].includes(new URL(hostUrl).protocol) ? hostUrl : null;
+  const protocol = new URL(hostUrl).protocol;
+  const baseUrl = ["http:", "https:", "wails:"].includes(protocol) ? hostUrl : null;
 
   async function settings() {
     if (!baseUrl) return null;

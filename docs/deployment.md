@@ -2,9 +2,9 @@
 
 [简体中文](zh-CN/deployment.md)
 
-## Python server
+## Go HTTP server
 
-Run `python3 server.py` from the repository root. The server listens on `127.0.0.1:8765` by default. Use `--bind` and `--port` to change the listener, and `--endpoint` to prefill the Slurm REST endpoint. Run `python3 server.py --help` for the full list of options.
+Run `go run ./apps/server` from the repository root. The server listens on `127.0.0.1:8765` by default. Use `--bind` and `--port` to change the listener, and `--endpoint` to prefill the Slurm REST endpoint. Run `go run ./apps/server --help` for the full list of options.
 
 The server uses a connection ID per browser tab and supports upstream URLs with a gateway path prefix. It stores connection IDs and upstream addresses in memory. Requests carry the JWT when forwarding to Slurm.
 
@@ -18,7 +18,12 @@ The repository's [Compose file](../compose.yaml) uses the published image and ex
 docker compose up -d
 ```
 
-Set `PANEL_BIND_IP` to a specific interface address or to `0.0.0.0` to publish on all IPv4 interfaces. Run `docker compose down` to stop and remove the container. To build the current checkout, run `docker build -t slurm-panel:local .`.
+Set `PANEL_BIND_IP` to a specific interface address or to `0.0.0.0` to publish on all IPv4 interfaces. Run `docker compose down` to stop and remove the container. To test the current checkout, build the image and select it in Compose:
+
+```bash
+docker build -t slurm-panel:local .
+PANEL_IMAGE=slurm-panel:local docker compose up -d
+```
 
 ## Portainer
 
@@ -63,10 +68,10 @@ An iframe can prefill the endpoint and landing page. Users enter their JWT in th
 ></iframe>
 ```
 
-The Python server permits same-origin embedding by default. To authorize additional parents, pass a `--frame-origin` for each one. The parent's CSP also needs to permit the panel.
+The HTTP server permits same-origin embedding by default. To authorize additional parents, pass a `--frame-origin` for each one. The parent's CSP also needs to permit the panel.
 
 ```bash
-python3 server.py --endpoint https://slurm.example.com \
+go run ./apps/server --endpoint https://slurm.example.com \
   --public-origin https://panel.example.com \
   --frame-origin https://portal.example.com
 ```

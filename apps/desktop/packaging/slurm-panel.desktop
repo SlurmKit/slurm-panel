@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Slurm Panel
+Comment=Manage Slurm clusters
+Exec=slurm-panel-desktop
+Terminal=false
+Categories=System;Monitor;

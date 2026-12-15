@@ -1,10 +1,14 @@
 *
-!server.py
+!go.mod
+!go.sum
 !LICENSE
 !NOTICE
 !apps/
 !apps/server/
-!apps/server/panel.py
+!apps/server/*.go
+!internal/
+!internal/panel/
+!internal/panel/*.go
 !packages/
 !packages/ui/
 !packages/ui/**
