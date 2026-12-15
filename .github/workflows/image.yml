@@ -1,0 +1,77 @@
+name: Publish panel image
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+  packages: write
+concurrency:
+  group: image-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Validate release
+        run: |
+          version=$(cat VERSION)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$GITHUB_REF_NAME" == "v$version" ]]
+          test "$(git cat-file -t "$GITHUB_REF")" = tag
+          git merge-base --is-ancestor HEAD origin/main
+          echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}:$version" >> "$GITHUB_ENV"
+          echo "REV=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
+          node --check app.js
+          node --check form.js
+          python3 -m py_compile server.py
+      - name: Build or reuse version
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          if docker pull "$IMAGE" 2>pull-error; then
+            test "$(docker inspect -f '{{ index .Config.Labels "org.opencontainers.image.revision" }}' "$IMAGE")" = "$REV"
+          else
+            grep -Ei 'manifest unknown|not found|name unknown' pull-error || { cat pull-error; exit 1; }
+            docker build --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+              --label "org.opencontainers.image.revision=$REV" --label "org.opencontainers.image.version=$(cat VERSION)" -t "$IMAGE" .
+            echo 'NEW_IMAGE=true' >> "$GITHUB_ENV"
+          fi
+      - name: Test running image
+        run: |
+          docker run -d --name panel -p 127.0.0.1:8765:8765 "$IMAGE"
+          url=http://127.0.0.1:8765
+          curl -fsS --retry 10 --retry-connrefused "$url/" -o page.html
+          cmp page.html index.html
+          for file in app.js form.js style.css; do curl -fsS "$url/$file" | cmp - "$file"; done
+          curl -fsS "$url/settings" | jq -e '.forwarding == true'
+          curl -fsS -H 'X-Panel-Request: 1' -H 'Content-Type: application/json' \
+            -d '{"endpoint":"https://example.invalid"}' "$url/connections" | jq -e '.id | length > 0'
+      - name: Publish and record digest
+        run: |
+          if [[ "$NEW_IMAGE" == true ]]; then docker push "$IMAGE"; fi
+          ref=$(docker inspect -f '{{index .RepoDigests 0}}' "$IMAGE")
+          digest=${ref##*@}
+          [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]
+          reference="$IMAGE@$digest"
+          docker pull "$reference"
+          cat > release.md <<NOTES
+          Slurm Panel $(cat VERSION) · Linux/amd64
+
+          Includes the updated connection settings and independent table column selection.
+
+          Source commit: `$REV`
+
+          Image: `$reference`
+
+          Run locally: `docker run --rm -p 127.0.0.1:8765:8765 $reference`
+
+          [Build and container checks]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)
+          NOTES
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release view "$GITHUB_REF_NAME" --json body --jq .body | grep -F "$reference"
+          else
+            gh release create "$GITHUB_REF_NAME" --verify-tag --title "$GITHUB_REF_NAME" --notes-file release.md
+          fi

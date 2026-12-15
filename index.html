@@ -159,79 +159,54 @@
       </div>
       <p role="status" id="message" class="feedback"></p>
       <section id="connect">
-        <h1><span data-text="连接设置">连接设置</span></h1>
-        <div class="connection-summary" role="status">
-          <span id="status"></span>
-          <span id="address"></span>
+        <div class="connection-heading">
+          <h1 data-text="连接设置">连接设置</h1>
+          <div class="connection-actions">
+            <button type="button" id="returnWorkspace" data-text="返回工作区">返回工作区</button>
+            <button type="button" id="disconnectCluster" data-text="断开连接">断开连接</button>
+          </div>
         </div>
-        <p class="sub">
-          <span data-text="输入 slurmrestd 的地址与令牌，打开集群工作区。"
-            >输入 slurmrestd 的地址与令牌，打开集群工作区。</span
-          >
-        </p>
-        <div class="connection-actions">
-          <button type="button" id="returnWorkspace" data-text="返回工作区">返回工作区</button>
-          <button type="button" id="disconnectCluster" data-text="断开连接">断开连接</button>
+        <div class="connection-summary" role="status">
+          <span id="status"></span><span id="address"></span>
         </div>
         <form id="login">
-          <label for="endpoint"
-            ><span data-text="集群地址（API endpoint）"
-              >集群地址（API endpoint）</span
-            ></label
-          ><input
-            id="endpoint"
-            list="endpointChoices"
-            required
-            type="url"
-            placeholder="https://slurm.example.com"
-          />
-          <datalist id="endpointChoices"></datalist>
-          <label for="token"
-            ><span data-text="访问令牌（JWT）">访问令牌（JWT）</span></label
-          >
-          <input
-            id="token"
-            required
-            type="password"
-            autocomplete="off"
-            placeholder="Slurm JWT"
-          />
-          <p id="loginFeedback" class="feedback" role="alert"></p>
-          <div class="remember-options">
-            <label
-              ><input type="checkbox" id="rememberAddress" /><span
-                data-text="记住集群地址"
-                >记住集群地址</span
-              ></label
-            >
-            <label
-              ><input type="checkbox" id="rememberToken" /><span
-                data-text="记住此地址的令牌"
-                >记住此地址的令牌</span
-              ></label
-            >
+          <div class="credential-field">
+            <div class="credential-heading">
+              <label for="endpoint" data-text="集群地址（API endpoint）">集群地址（API endpoint）</label>
+              <label class="remember-choice"><input type="checkbox" id="rememberAddress" />
+                <span data-text="记住集群地址">记住集群地址</span></label>
+            </div>
+            <input id="endpoint" list="endpointChoices" required type="url" placeholder="https://slurm.example.com" />
+            <datalist id="endpointChoices"></datalist>
           </div>
-          <p class="hint">
-            <span data-text="刷新会恢复当前连接。仅在自己的设备上记住令牌。"
-              >刷新会恢复当前连接。仅在自己的设备上记住令牌。</span
-            >
-          </p>
-          <div class="version-row">
-            <span data-text="API 版本">API 版本</span
-            ><strong id="versionMode"></strong
-            ><button type="button" id="detect" data-text="探测">探测</button>
+          <div class="credential-field">
+            <div class="credential-heading">
+              <label for="token" data-text="访问令牌（JWT）">访问令牌（JWT）</label>
+              <label class="remember-choice"><input type="checkbox" id="rememberToken" />
+                <span data-text="记住此地址的令牌">记住此地址的令牌</span></label>
+            </div>
+            <input id="token" required type="password" autocomplete="off" placeholder="Slurm JWT" aria-describedby="rememberHint" />
+            <p id="loginFeedback" class="feedback" role="alert"></p>
+            <p id="rememberHint" class="hint" data-text="刷新会恢复当前连接。仅在自己的设备上记住令牌。">刷新会恢复当前连接。仅在自己的设备上记住令牌。</p>
+          </div>
+          <div class="connect-controls">
+            <div class="version-row">
+              <span data-text="API 版本">API 版本</span><strong id="versionMode"></strong>
+              <button type="button" id="detect" data-text="探测">探测</button>
+            </div>
+            <button class="primary" type="submit"><span data-text="连接集群">连接集群</span></button>
           </div>
           <p id="probeStatus" class="hint" role="status" hidden></p>
-          <button class="primary" type="submit">
-            <span data-text="连接集群">连接集群</span>
-            <svg class="icon" aria-hidden="true">
-              <use href="#i-arrow"></use>
-            </svg>
-          </button>
           <div class="command-block">
-            <span><span data-text="生成访问令牌">生成访问令牌</span></span>
+            <div class="command-heading">
+              <span data-text="生成访问令牌">生成访问令牌</span>
+              <select id="token-lifespan" aria-label="令牌有效期" data-aria-label="令牌有效期">
+                <option value="86400" selected data-text="24 小时">24 小时</option>
+                <option value="infinite" data-text="长期（无限期）">长期（无限期）</option>
+              </select>
+            </div>
             <div class="command-row">
-              <code id="token-command">scontrol token lifespan=900</code
+              <code id="token-command">scontrol token lifespan=86400</code
               ><button
                 id="copy-command"
                 type="button"
@@ -289,7 +264,7 @@
           </div>
           <div id="queueTools" hidden>
             <div id="queueFilters"></div>
-            <details id="queueColumns"><summary data-text="显示列">显示列</summary><div></div></details>
+            <div id="queueColumns" class="column-options" role="group"></div>
           </div>
           <div class="overflow">
             <table>

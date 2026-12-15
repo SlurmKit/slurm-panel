@@ -10,11 +10,21 @@
 python3 server.py
 ```
 
-在同一台电脑打开 **http://127.0.0.1:8765**，填写集群 API 地址、粘贴 JWT，点击「连接集群」。在「连接集群」按钮下方点击「复制命令」，在具备 Slurm 身份的终端执行 `scontrol token lifespan=900` 取得短期令牌。输入框支持裸 JWT 或完整的 `SLURM_JWT=...`。生产环境请使用 HTTPS 上游或受保护的本机隧道。
+在同一台电脑打开 **http://127.0.0.1:8765**，填写集群 API 地址、粘贴 JWT，点击「连接集群」。在「连接集群」按钮下方点击「复制命令」，在具备 Slurm 身份的终端执行所选命令。默认有效期为 24 小时（`scontrol token lifespan=86400`）；选择「长期（无限期）」时复制 `scontrol token lifespan=infinite`。输入框支持裸 JWT 或完整的 `SLURM_JWT=...`。生产环境请使用 HTTPS 上游或受保护的本机隧道。
 
 本机服务按标签页的连接 ID 转发 Slurm 请求。每次连接都使用页面填写的地址，支持网关路径前缀。刷新时会重新验证令牌。服务端在内存中保存连接 ID 和地址，令牌只随当前请求转发。可用 `--endpoint` 预填地址。
 
 默认监听本机回环接口。通过 `--public-origin` 共享部署时，用可重复的 `--allow-endpoint` 指定允许转发的完整集群地址；只提供 `--endpoint` 时使用该地址作为允许列表。仅部署前端静态文件时仍使用浏览器直连，跨域需要集群支持 CORS。
+
+### 容器启动
+
+GitHub Actions 在推送与 `VERSION` 对应的附注版本标签后构建 Linux/amd64 镜像。每个 [Release](https://github.com/SlurmKit/slurm-panel/releases) 提供带 digest 的完整运行命令。
+
+```bash
+docker run --rm -p 127.0.0.1:8765:8765 ghcr.io/slurmkit/slurm-panel:0.1.0
+```
+
+打开 http://127.0.0.1:8765 并填写集群地址。共享部署时可在镜像名后传入 `--public-origin` 和 `--allow-endpoint`。
 
 ### API 版本
 

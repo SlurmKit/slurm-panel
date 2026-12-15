@@ -16,6 +16,7 @@ parser = argparse.ArgumentParser()
 parser.add_argument("--endpoint", help="Default cluster address for browser connections")
 parser.add_argument("--allow-endpoint", action="append", default=[], help="Restrict forwarding to this exact endpoint (repeatable)")
 parser.add_argument("--port", type=int, default=8765)
+parser.add_argument("--bind", default="127.0.0.1", help="Listening address")
 parser.add_argument(
     "--frame-origin",
     action="append",
@@ -177,5 +178,5 @@ class Handler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    print(f"Slurm Panel  http://127.0.0.1:{args.port}", flush=True)
-    ThreadingHTTPServer(("127.0.0.1", args.port), Handler).serve_forever()
+    print(f"Slurm Panel  http://{args.bind}:{args.port}", flush=True)
+    ThreadingHTTPServer((args.bind, args.port), Handler).serve_forever()

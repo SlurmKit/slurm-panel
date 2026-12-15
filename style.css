@@ -263,29 +263,33 @@ main:has(#panel:not([hidden])) {
   max-height: none;
 }
 #connect {
-  max-width: 540px;
-  margin: clamp(16px, 3vh, 32px) auto;
+  max-width: 640px;
+  margin: 16px auto;
 }
 #login {
   padding: 18px;
   display: flex;
   flex-direction: column;
   gap: 8px;
+  margin-top: 12px;
   box-shadow: 0 3px 11px #263e6609;
 }
 #login label {
   font-weight: 570;
 }
-#login label:not(:first-child) {
-  margin-top: 14px;
+.connection-heading, .credential-heading, .connect-controls {
+  display: flex; align-items: center; justify-content: space-between;
+  flex-wrap: wrap; gap: 6px 14px;
 }
+.credential-field { display: grid; gap: 5px; min-width: 0; }
+.credential-field + .credential-field { margin-top: 4px; }
+.connect-controls { margin-top: 3px; }
+.connect-controls .version-row { flex-wrap: wrap; }
+
 #login input {
   height: 45px;
 }
-#login .primary {
-  align-self: flex-end;
-  margin-top: 14px;
-}
+#login .primary { margin-inline-start: auto; }
 .hint {
   color: var(--muted);
   font-size: 12px;
@@ -543,7 +547,7 @@ dialog input {
     margin: 8px auto 0;
   }
   #connect {
-    margin: 26px auto;
+    margin: 8px auto;
   }
   #login {
     padding: 20px;
@@ -581,27 +585,11 @@ dialog input {
   }
 }
 
-#login .remember-options {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 20px;
-  margin-top: 10px;
+#login .remember-choice {
+  display: inline-flex; align-items: center; gap: 5px;
+  font-size: 12px; font-weight: 450; color: var(--muted); cursor: pointer;
 }
-#login .remember-options label {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  font-weight: 500;
-  margin: 0;
-  cursor: pointer;
-}
-#login .remember-options input {
-  height: 16px;
-  width: 16px;
-  margin: 0;
-  accent-color: var(--blue);
-}
-
+#login .remember-choice input { width: 16px; height: 16px; margin: 0; accent-color: var(--blue); }
 #copy-command {
   border: 0;
   background: transparent;
@@ -640,10 +628,12 @@ dialog input {
 .command-block {
   border-top: 1px solid var(--line);
   padding-top: 14px;
-  margin-top: 10px;
+  margin-top: 4px;
   color: var(--muted);
   font-size: 13px;
 }
+.command-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.command-heading select { padding: 4px 8px; }
 .command-row {
   margin-top: 6px;
   display: flex;
@@ -823,7 +813,7 @@ body.embedded .crumb { display: none; }
   padding: 4px 0;
 }
 #advancedConnection > label,
-#advancedConnection > input {
+#advancedConnection > .clear-field {
   display: block;
   margin-top: 8px;
   width: 100%;
@@ -884,7 +874,7 @@ body.embedded .crumb { display: none; }
 
 .connection-summary { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; margin-top: 8px; }
 #status:not(.online) + #address { display: none; }
-body.editing-connection #connect > .sub { display: none; }
+
 #address { font-size: 12px; overflow-wrap: anywhere; color: var(--muted); }
 aside .preferences { flex-wrap: wrap; }
 @media (max-width: 720px) {
@@ -977,7 +967,7 @@ aside nav button { flex-shrink: 0; }
 .field-picker { margin: 6px 0; }
 .field-picker summary { cursor: pointer; font-size: 13px; color: var(--muted); }
 .connection-actions { display: none; }
-body.editing-connection .connection-actions { display: flex; gap: 8px; margin: 10px 0; }
+body.editing-connection .connection-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 .connection-actions button { border: 1px solid var(--line); border-radius: 6px; background: transparent; padding: 5px 10px; }
 body.editing-connection :is(#panel,#detailPage,.crumb) { display: none; }
 body.editing-connection main { display: block; }
@@ -1012,28 +1002,31 @@ body.editing-connection main { display: block; }
 #taskScroll :is(input,select,textarea) { margin-block: 0; }
 .number-with-limit { display: grid; align-content: start; gap: 2px; }
 #taskScroll .job-time-unlimited input { width: auto; }
-#queueTools, #queueFilters, #queueColumns > div {
+#queueTools, #queueFilters {
   display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px;
 }
 #queueTools { padding: 0 14px 8px; font-size: 13px; }
 #queueTools label { display: inline-flex; align-items: center; gap: 4px; }
 #queueFilters select { max-width: 12em; padding: 3px 6px; font-size: inherit; }
-#queueColumns summary { cursor: pointer; }
-#queueColumns[open] { flex-basis: 100%; }
-#queueColumns > div { margin-top: 6px; }
 th button[data-sort] { background: none; border: 0; color: inherit; font: inherit; padding: 2px 0; }
 th button[data-sort]::after { content: "↕"; margin-inline-start: 3px; opacity: .45; }
 th[aria-sort="ascending"] button::after { content: "↑"; opacity: 1; }
 th[aria-sort="descending"] button::after { content: "↓"; opacity: 1; }
-.record-tools, .record-filters, .record-tools details > div {
+.record-tools, .record-filters {
   display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px;
 }
 .record-tools { font-size: 13px; margin: 6px 0; }
 .record-tools label { display: inline-flex; align-items: center; gap: 4px; }
 .record-tools input[type="search"] { width: min(16em,100%); padding: 5px 8px; }
 .record-tools select { padding: 3px 6px; max-width: 12em; font-size: inherit; }
-.record-tools summary { cursor: pointer; }
-.record-tools details[open] { flex-basis: 100%; }
 .record-filters button, #queueFilters button {
   border: 0; border-radius: 4px; background: transparent; color: var(--blue); padding: 4px 6px;
 }
+
+.column-options {
+  display: flex; flex: 1 1 100%; flex-wrap: wrap; align-items: center;
+  gap: 2px 12px; min-width: 0;
+}
+.column-caption { font-weight: 600; }
+.column-options label { padding: 2px 0; white-space: nowrap; cursor: pointer; }
+.column-options input[type="checkbox"] { margin: 0; }

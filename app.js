@@ -414,6 +414,9 @@ const english = {
     "Settings are saved in this browser. Only remember tokens on your own device.",
   复制命令: "Copy command",
   生成访问令牌: "Generate an access token",
+  令牌有效期: "Token lifetime",
+  "24 小时": "24 hours",
+  "长期（无限期）": "Long-term (no expiry)",
   刷新: "Refresh",
   筛选列表: "Filter list",
   搜索当前列表: "Search this list",
@@ -811,6 +814,14 @@ function catalog(doc) {
 }
 const copyCommand = $("#copy-command");
 let copyFeedbackTimer;
+const lifespanSelect = $("#token-lifespan");
+function updateTokenCommand() {
+  $("#token-command").textContent = "scontrol token lifespan=" + lifespanSelect.value;
+  clearTimeout(copyFeedbackTimer);
+  copyCommand.textContent = t("复制命令");
+}
+lifespanSelect.onchange = updateTokenCommand;
+updateTokenCommand();
 copyCommand.onclick = async () => {
   const command = $("#token-command");
   clearTimeout(copyFeedbackTimer);
@@ -1313,10 +1324,58 @@ function sortList(rows, view, valueOf) {
       ? Number(x > y) - Number(x < y) : collator.compare(x,y));
   });
 }
+// Measure the browser's intrinsic column widths, including labels, badges and row actions.
+const columnLayouts = new WeakMap();
+function fitColumns(table, fields, view, choices) {
+  const wrap = table.parentElement;
+  const layout = () => {
+    if (!wrap.clientWidth) return;
+    const keys = fields.map(([key]) => key);
+    const headers = Array.from(table.tHead.rows[0].cells);
+    const rows = Array.from(table.tBodies[0].rows);
+    const regular = rows.filter(row => row.cells.length === headers.length);
+    const spanning = rows.filter(row => row.cells.length === 1);
+    for (const cell of headers) cell.hidden = false;
+    for (const row of regular) for (const cell of row.cells) cell.hidden = false;
+    for (const row of spanning) row.cells[0].colSpan = headers.length;
+    const chosen = new Set([keys[0]]);
+    if (view.selectedColumns) {
+      for (const key of keys) if (view.selectedColumns.has(key)) chosen.add(key);
+    } else {
+      table.style.width = "1px";
+      const widths = headers.map(cell => cell.getBoundingClientRect().width);
+      table.style.removeProperty("width");
+      let remaining = wrap.clientWidth - widths[keys.length] - widths[0];
+      for (const key of [...view.visible, ...keys]) {
+        const i = keys.indexOf(key);
+        if (i < 0 || chosen.has(key) || widths[i] > remaining) continue;
+        chosen.add(key);
+        remaining -= widths[i];
+      }
+    }
+    keys.forEach((key,i) => {
+      if (chosen.has(key)) return;
+      headers[i].hidden = true;
+      for (const row of regular) row.cells[i].hidden = true;
+    });
+    for (const row of spanning) row.cells[0].colSpan = chosen.size + 1;
+    for (const box of choices.querySelectorAll("[data-column]")) box.checked = chosen.has(box.dataset.column);
+  };
+  columnLayouts.set(table, layout);
+  layout();
+}
+let columnLayoutFrame;
+function scheduleColumnLayout() {
+  cancelAnimationFrame(columnLayoutFrame);
+  columnLayoutFrame = requestAnimationFrame(() => {
+    for (const table of document.querySelectorAll("table")) columnLayouts.get(table)?.();
+  });
+}
+window.addEventListener("resize", scheduleColumnLayout);
+document.addEventListener("toggle", scheduleColumnLayout, true);
 function listHeader(head, fields, view, refresh) {
   head.replaceChildren();
   for (const [key,title] of fields) {
-    if (!view.visible.has(key)) continue;
     const th = el("th"), button = actionButton(title, () => {
       view.direction = view.sort === key ? -view.direction :
         ["priority","job_id","submit_time","start_time"].includes(key) ? -1 : 1;
@@ -1332,7 +1391,9 @@ function listHeader(head, fields, view, refresh) {
   head.append(el("th",t("操作")));
 }
 function listTools(filters, choices, fields, keys, rows, view, valueOf, refresh, resetSearch) {
-  filters.replaceChildren(); choices.replaceChildren();
+  filters.replaceChildren();
+  choices.setAttribute("aria-label", t("显示列"));
+  choices.replaceChildren(el("span", t("显示列"), "column-caption"));
   const selects = [];
   for (const key of keys) {
     const label = el("label", t(fields.find(([k])=>k===key)[1]));
@@ -1355,10 +1416,12 @@ function listTools(filters, choices, fields, keys, rows, view, valueOf, refresh,
   fields.forEach(([key,title],i)=>{
     const label=el("label"),box=el("input");
     box.type="checkbox"; box.checked=view.visible.has(key); box.disabled=i===0;
+    box.dataset.column = key;
     box.onchange=()=>{
-      if (box.checked) view.visible.add(key); else {
-        view.visible.delete(key); if(view.sort===key)view.sort="";
-      }
+      view.selectedColumns = new Set(
+        Array.from(choices.querySelectorAll("[data-column]:checked"), input => input.dataset.column),
+      );
+      if (!box.checked && view.sort === key) view.sort="";
       refresh();
     };
     label.append(box,document.createTextNode(t(title))); choices.append(label);
@@ -1392,7 +1455,7 @@ function mainValue(row,key) {
   return i < 0 ? jobValue(row,key) : cells(row)[i];
 }
 function drawMainTools() {
-  listTools($("#queueFilters"),$("#queueColumns div"),mainFields(),mainFilters[current],data,
+  listTools($("#queueFilters"),$("#queueColumns"),mainFields(),mainFilters[current],data,
     mainView(),mainValue,render,()=>{$("#search").value="";associationFilter="";});
 }
 const columns = {
@@ -1523,6 +1586,7 @@ function leaveDetailPage() {
   $("#detailPage").hidden = true;
   $("#detailPageContent").replaceChildren();
   $("#panel").hidden = !connection;
+  scheduleColumnLayout();
   if (current) $("#crumb").textContent = t(pages[current][0]);
   for (const [node, top, left] of listScroll) node.scrollTo(left, top);
   listScroll = [];
@@ -1811,7 +1875,7 @@ function renderAccountTree(body, query) {
       cell.append(toggle);
     } else cell.textContent = name;
     row.append(cell);
-    columns.forEach((value,i)=>{ if(view.visible.has(mainKeys.accounts[i+1]))row.append(el("td",value||"—")); });
+    columns.forEach(value => row.append(el("td",value || "—")));
     const actionsCell = el("td");
     if (actions) actions(actionsCell);
     row.append(actionsCell);
@@ -1899,7 +1963,6 @@ function render() {
     const tr = el("tr");
     const baseCells = cells(row);
     fields.forEach(([key], i) => {
-      if (!view.visible.has(key)) return;
       const value = i < baseCells.length ? baseCells[i] : jobText(row,key);
       const td = el("td");
       if (
@@ -1924,6 +1987,7 @@ function render() {
     tr.append(td);
     body.append(tr);
   }
+  fitColumns(body.closest("table"), fields, view, $("#queueColumns"));
 }
 let submitAction;
 function confirmAction(title, detail, limit, execute, drain = false) {
@@ -2324,12 +2388,12 @@ function showRecords(parent, key, rows, display) {
   const view=parent.closest("#resourceResult") ? listView(current+"/"+key,defaults) :
     {filters:new Map(),visible:new Set(defaults),search:"",sort:"",direction:1};
   const tools=el("div",null,"record-tools");
-  const search=el("input"), filters=el("div",null,"record-filters"), choices=el("details");
+  const search=el("input"), filters=el("div",null,"record-filters");
   search.type="search"; search.placeholder=t("搜索当前列表"); search.value=view.search;
   search.setAttribute("aria-label",t("筛选列表"));
-  const options=el("div");
-  choices.append(el("summary",t("显示列")),options);
-  tools.append(search,filters,choices);
+  const options = el("div", null, "column-options");
+  options.setAttribute("role", "group");
+  tools.append(search, filters, options);
   const filterKeys = ({
     jobs:["account","partition"], reservations:["partition"], licenses:["LicenseName"],
     qos:["name"], clusters:["name"], wckeys:["cluster","user"], instances:["cluster","instance_type"], TRES:["type"],
@@ -2344,7 +2408,7 @@ function showRecords(parent, key, rows, display) {
   function paint() {
     body.replaceChildren();
     listHeader(head,fields,view,paint);
-    const keys=fields.map(([k])=>k).filter(k=>view.visible.has(k));
+    const keys=fields.map(([k])=>k);
     const query=view.search.toLowerCase().trim();
     const visible=rows.filter(r=>matchesFilters(view,r,valueOf) &&
       fields.some(([k])=>String(valueOf(r,k)??"").toLowerCase().includes(query)));
@@ -2403,6 +2467,7 @@ function showRecords(parent, key, rows, display) {
       tr.append(td);
       body.append(tr, detail);
     }
+    fitColumns(table, fields, view, options);
   }
   paint();
 }
