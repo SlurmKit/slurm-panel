@@ -847,8 +847,8 @@ function listHeader(head, fields, view, refresh) {
 }
 function listTools(filters, choices, fields, keys, rows, view, valueOf, refresh, resetSearch) {
   filters.replaceChildren();
-  choices.setAttribute("aria-label", t("Columns"));
-  choices.replaceChildren(el("span", t("Columns"), "column-caption"));
+  const columns = el("div", null, "column-list");
+  choices.replaceChildren(el("summary", t("Columns")), columns);
   const selects = [];
   for (const key of keys) {
     const label = el("label", t(fields.find(([k])=>k===key)[1]));
@@ -879,7 +879,7 @@ function listTools(filters, choices, fields, keys, rows, view, valueOf, refresh,
       if (!box.checked && view.sort === key) view.sort="";
       refresh();
     };
-    label.append(box,document.createTextNode(t(title))); choices.append(label);
+    label.append(box,document.createTextNode(t(title))); columns.append(label);
   });
 }
 const mainKeys = {
@@ -1838,8 +1838,7 @@ function showRecords(parent, key, rows, display) {
   const search=el("input"), filters=el("div",null,"record-filters");
   search.type="search"; search.placeholder=t("Search this list"); search.value=view.search;
   search.setAttribute("aria-label",t("Filter list"));
-  const options = el("div", null, "column-options");
-  options.setAttribute("role", "group");
+  const options = el("details", null, "column-options");
   tools.append(search, filters, options);
   const filterKeys = ({
     jobs:["account","partition"], reservations:["partition"], licenses:["LicenseName"],
