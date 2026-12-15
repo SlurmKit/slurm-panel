@@ -1,6 +1,12 @@
+import { resourcePath, validateRequest } from "./slurm/validation.js";
+import { renderHome } from "./components/home.js";
+import { renderProfileList } from "./components/profile-list.js";
 import { bodyEditor } from "./components/form.js";
-import { language, setLanguage, t } from "./i18n/index.js";
-import { createSlurmClient, normalize } from "./slurm/client.js";
+import { setupSidebar, revealCurrentNav } from "./components/sidebar.js";
+import { identify, migrateProfile, profiles, readRoute, routeHash, sameProfile, saveProfile } from "./components/connections.js";
+import { apiField, deepTranslation, language, setDeepTranslation, setLanguage, t } from "./i18n/index.js";
+import { inspectAccess, visibleOperation } from "./slurm/access.js";
+import { createSlurmClient, isPermissionDenied, normalize } from "./slurm/client.js";
 import { catalog, resolveSchema } from "./slurm/openapi.js";
 import { describe, pages } from "./slurm/resources.js";
 
@@ -29,6 +35,7 @@ let forwarding = false,
   spec,
   operations = [],
   selected,
+  reservationNames,
   data = [],
   seq = 0;
 function feedback(node, value, tone = "info") {
@@ -42,12 +49,13 @@ function clearLoginError() {
   feedback(note, "");
   for (const field of $$("#login [aria-invalid]")) {
     field.removeAttribute("aria-invalid");
-    field.removeAttribute("aria-describedby");
+    if (field.id === "token") field.setAttribute("aria-describedby", "rememberHint");
+    else field.removeAttribute("aria-describedby");
   }
 }
 function showLoginError(field, value) {
   const note = $("#loginFeedback");
-  (field.closest(".clear-field") || field).after(note);
+  (field.closest(".credential-input") || field.closest(".clear-field") || field).after(note);
   field.setAttribute("aria-invalid", "true");
   field.setAttribute("aria-describedby", note.id);
   feedback(note, value, "error");
@@ -57,8 +65,15 @@ function showLoginError(field, value) {
 function taskFeedback(value, tone) {
   const note = $("#taskMessage");
   feedback(note, value, tone);
-  if (value) note.scrollIntoView({ block: "nearest" });
+  note.scrollTop = 0;
+  $("#taskFeedback").hidden = !value;
+  $("#expandError").setAttribute("aria-expanded", "false");
+  $("#expandError").hidden = tone !== "error" || note.scrollHeight <= note.clientHeight;
 }
+$("#expandError").onclick = event => {
+  const button = event.currentTarget;
+  button.setAttribute("aria-expanded", String(button.getAttribute("aria-expanded") !== "true"));
+};
 const state = (value) =>
   Array.isArray(value) ? value.join(", ") : (value ?? "—");
 const number = (v) => (typeof v === "number" ? v : v?.set ? v.number : "—");
@@ -78,23 +93,28 @@ function applyPreferences() {
   $("#language").value = language;
   document.title = "Slurm Panel · " + t("Cluster management");
   for (const node of $$("[data-text]")) node.textContent = t(node.dataset.text);
-  for (const attr of ["aria-label", "placeholder"])
+  for (const attr of ["aria-label", "placeholder", "title"])
     for (const node of $$("[data-" + attr + "]"))
       node.setAttribute(attr, t(node.getAttribute("data-" + attr)));
   $("#status").textContent = t(connection ? "Connected" : "Offline");
-  $("#address").textContent = connection?.endpoint || t("No cluster connected");
-  $("#crumb").textContent = t(current ? pages[current][0] : "Connection settings");
-  if (current) {
-    $("#title").textContent = $("#listName").textContent = t(pages[current][0]);
-    if (columns[current]) drawMainTools();
-    if (columns[current]) render();
-    else pageControls();
+  renderIdentity();
+  renderEndpoints();
+  if (!$("#profilesPage").hidden) drawProfiles();
+  if (current && $("#preferences").hidden) {
+    $("#title").textContent = t(pages[current][0]);
+    pageControls();
+    if (current === "home") showHome();
+    if (columns[current]) {
+      drawMainTools();
+      render();
+    }
     if (selected)
       $("#opName").textContent = $("#runOperation").textContent = t(
         describe(selected).title,
       );
   }
-  if (!$("#detailPage").hidden) updateDetailTitle(readDetailRoute().id);
+  const route = readRoute(location.hash, pages);
+  if (!$("#detailPage").hidden && route?.id) updateDetailTitle(route.id);
   $("#copy-command").textContent = t("Copy command");
   updateMode();
 }
@@ -102,9 +122,11 @@ const savedTheme = preference("theme", "light");
 $("#theme").value = ["light", "dark", "system"].includes(savedTheme)
   ? savedTheme
   : "light";
-for (const key of ["theme", "language"]) {
+setDeepTranslation(preference("deepTranslation", "false") === "true");
+$("#deepTranslation").checked = deepTranslation;
+for (const key of ["theme", "language", "deepTranslation"]) {
   $("#" + key).onchange = (event) => {
-    const value = event.target.value;
+    const value = key === "deepTranslation" ? event.target.checked : event.target.value;
     try {
       localStorage.setItem("slurm-panel." + key, value);
     } catch {
@@ -113,7 +135,8 @@ for (const key of ["theme", "language"]) {
     if (key === "language") {
       setLanguage(value);
       applyPreferences();
-    } else document.documentElement.dataset.theme = value;
+    } else if (key === "deepTranslation") setDeepTranslation(value);
+    else document.documentElement.dataset.theme = value;
   };
 }
 const link = new URLSearchParams(location.search);
@@ -122,9 +145,8 @@ const requestedPage = Object.hasOwn(pages, link.get("page"))
   : null;
 if (link.get("embed") === "1") document.body.classList.add("embedded");
 $("#connectVersion").value = link.get("version") || "";
-const addressKey = "slurm-panel.address";
-const credentialKey = "slurm-panel.credential";
 let autofilledFor = "";
+let preset = "";
 
 function addEndpointChoice(endpoint) {
   const choices = $("#endpointChoices");
@@ -132,48 +154,72 @@ function addEndpointChoice(endpoint) {
     choices.append(new Option(endpoint, endpoint));
 }
 
-function savedCredential() {
-  try {
-    const saved = JSON.parse(localStorage.getItem(credentialKey));
-    if (typeof saved?.token === "string" && typeof saved?.endpoint === "string")
-      return saved;
-  } catch {
-    /* Invalid or inaccessible browser storage. */
-  }
-  return null;
+function identityLabel(access) {
+  return [access.username, t(access.role)].filter(Boolean).join(" · ");
 }
-
-function fillMatchingToken() {
-  const input = $("#token");
-  if (autofilledFor) input.value = "";
+function renderIdentity() {
+  const label = connection && identityLabel(connection.access);
+  const username = connection?.access.username || "";
+  $("#connectionInitial").textContent = Array.from(username)[0]?.toUpperCase() || "";
+  $("#connectionUser").textContent = username;
+  $("#connectionTip").textContent = [
+    t("Connections"),
+    connection ? label || t("Connected") : t("Offline"),
+    connection && profileLabel(connection),
+  ].filter(Boolean).join("\n");
+  $("#address").textContent = connection
+    ? [label, connection.endpoint].filter(Boolean).join(" · ") : t("No cluster connected");
+}
+function profileLabel(profile) {
+  return [profile.name, profile.token && profile.username, profile.endpoint, profile.key.slice(0, 8)].filter(Boolean).join(" · ");
+}
+let editingKey = "";
+function renderEndpoints() {
+  const saved = profiles();
+  $("#endpointChoices").replaceChildren();
+  addEndpointChoice(preset);
+  for (const profile of saved) if (profile.rememberAddress) addEndpointChoice(profile.endpoint);
+}
+function loadProfile(profile) {
+  editingKey = profile?.key || "";
+  renderEndpoints();
+  $("#profileName").value = profile?.name || "";
+  $("#endpoint").value = profile?.endpoint || preset;
+  $("#token").value = profile?.token || "";
+  autofilledFor = profile?.token ? profile.endpoint : "";
+  $("#connectVersion").value = profile?.version || "";
+  $("#rememberAddress").checked = Boolean(profile?.rememberAddress);
+  $("#rememberToken").checked = Boolean(profile?.token);
+  resetProbe();
+}
+$("#endpoint").oninput = () => {
+  if (autofilledFor) $("#token").value = "";
   autofilledFor = "";
-  if (input.value || !$("#rememberToken").checked) return;
-  const saved = savedCredential();
-  if (!saved) return;
-  try {
-    if (normalize($("#endpoint").value.trim()) === saved.endpoint) {
-      input.value = saved.token;
-      autofilledFor = saved.endpoint;
-    }
-  } catch {
-    /* An address may be incomplete while the user types. */
-  }
-}
+  editingKey = "";
+};
 $("#token").oninput = () => {
   autofilledFor = "";
+  if (editingKey && profiles().some(item => item.key === editingKey && item.token)) editingKey = "";
 };
-$("#endpoint").oninput = fillMatchingToken;
-for (const [selector, key] of [
-  ["#rememberAddress", addressKey],
-  ["#rememberToken", credentialKey],
-]) {
-  $(selector).onchange = (event) => {
-    if (!event.target.checked) {
-      try {
-        localStorage.removeItem(key);
-      } catch {
-        message(t("The browser could not clear the saved data."));
-      }
+window.addEventListener("storage", event => {
+  if (!event.key || event.key.startsWith("slurm-panel.profile.")) {
+    renderEndpoints();
+    if (!$("#profilesPage").hidden) openProfiles(false);
+  }
+});
+for (const selector of ["#rememberAddress", "#rememberToken"]) {
+  $(selector).onchange = event => {
+    if (event.target.checked) return;
+    const saved = profiles().find(item => item.key === editingKey);
+    if (!saved) return;
+    if (selector === "#rememberAddress") saved.rememberAddress = false;
+    else saved.token = saved.username = saved.role = "";
+    try {
+      saveProfile(saved);
+      renderEndpoints();
+    } catch {
+      event.target.checked = true;
+      message(t("The browser could not clear the saved data."), "error");
     }
   };
 }
@@ -193,6 +239,9 @@ function saveSession() {
         endpoint: connection.endpoint,
         token: connection.token,
         version: connection.version,
+        name: connection.name,
+        cluster: connection.cluster,
+        key: connection.key,
         page: current,
         entry: location.pathname + location.search,
       }),
@@ -202,75 +251,83 @@ function saveSession() {
     return false;
   }
 }
-async function restoreSession() {
-  if (performance.getEntriesByType("navigation")[0]?.type !== "reload") {
-    clearSession();
-    return;
-  }
+async function restoreSession(route) {
   let saved;
   try {
-    saved = JSON.parse(sessionStorage.getItem(sessionKey));
+    if (performance.getEntriesByType("navigation")[0]?.type === "reload")
+      saved = JSON.parse(sessionStorage.getItem(sessionKey));
+    if (saved && (saved.entry !== location.pathname + location.search ||
+        !Object.hasOwn(pages, saved.page) || normalize(saved.endpoint) !== saved.endpoint ||
+        typeof saved.token !== "string" || !saved.token)) saved = null;
   } catch {
+    saved = null;
+  }
+  if (location.hash.startsWith("#/") && !["#/profiles", "#/settings"].includes(location.hash) && !route) {
     clearSession();
+    loadProfile(null);
+    message(t("Invalid connection link."), "error");
     return;
   }
-  if (!saved) return;
-  try {
-    if (
-      saved.entry !== location.pathname + location.search ||
-      !Object.hasOwn(pages, saved.page) ||
-      typeof saved.token !== "string" ||
-      !saved.token ||
-      normalize(saved.endpoint) !== saved.endpoint
-    ) {
-      clearSession();
-      return;
-    }
-  } catch {
+  if (route && !sameProfile(saved, route)) saved = profiles().find(item => sameProfile(item, route));
+  if (!saved?.token) {
     clearSession();
+    if (route) {
+      loadProfile(saved);
+      if (!saved) message(t("This connection is not saved on this device."), "error");
+    }
     return;
   }
   $("#startup").textContent = t("Restoring connection…");
-  $("#endpoint").value = saved.endpoint;
-  $("#connectVersion").value = saved.version || "";
-  autofilledFor = saved.endpoint;
-  $("#token").value = saved.token;
-  updateMode();
-  await checkConnection(true, saved.page);
+  loadActiveProfile(saved);
+  await checkConnection(true, route?.page || saved.page, saved);
 }
-function rememberConnection(endpoint, token) {
+function rememberConnection(target) {
+  const rememberAddress = $("#rememberAddress").checked;
+  const token = $("#rememberToken").checked ? target.token : "";
+  if (!rememberAddress && !token) return "";
   try {
-    if ($("#rememberAddress").checked)
-      localStorage.setItem(addressKey, endpoint);
-    if ($("#rememberToken").checked)
-      localStorage.setItem(credentialKey, JSON.stringify({ endpoint, token }));
+    const {cluster, key, name, endpoint, version} = target;
+    const address = profiles().find(item => !item.token && item.endpoint === endpoint &&
+      (item.key === editingKey || (!token && item.name === name)));
+    saveProfile({cluster, key, name, endpoint, version, rememberAddress, token,
+      username: token ? target.access.username : "", role: token ? target.access.role : ""});
+    if (address && address.key !== key) saveProfile({...address, rememberAddress: false});
+    renderEndpoints();
     return "";
   } catch {
     return t("Connected, but the browser could not save these settings.");
   }
 }
 
-function call(path, method = "GET", body, target = connection) {
+function read(path, target = connection) {
+  return client.read(target, path);
+}
+function call(path, method, body, target = connection) {
   return client.request(target, path, method, body);
 }
 
 function disconnect() {
   seq++;
+  resetProbe();
+  $("#action").close();
   connection = null;
   spec = null;
   operations = [];
   data = [];
   current = null;
   selected = null;
-  updateResourceNav();
-  $("#address").textContent = t("No cluster connected");
+  renderIdentity();
   $("#connection").classList.add("active");
+  $("#connection").setAttribute("aria-current", "page");
+  $("#login").hidden = false;
+  $("#editorHeading").hidden = true;
   $("#status").textContent = t("Offline");
   $("#status").className = "";
-  $("#crumb").textContent = t("Connection settings");
   if (!$("#detailPage").hidden) leaveDetailPage();
   $("#connect").hidden = false;
   $("#panel").hidden = true;
+  $("#home").replaceChildren();
+  $("#home").hidden = true;
   delete $("#taskDialog").dataset.changed;
   $("#taskDialog").close();
   $("#resourceResult").replaceChildren();
@@ -278,8 +335,9 @@ function disconnect() {
 
   $("#summaryTable tbody").replaceChildren();
   $$("nav button").forEach((b) => {
-    b.disabled = true;
+    b.disabled = b.dataset.page !== "home";
     b.hidden = false;
+    b.removeAttribute("aria-current");
     b.classList.remove("active");
   });
   message("");
@@ -325,6 +383,7 @@ function updateMode() {
     line.textContent =
       t("Token accepted by server") +
       " · " +
+      (identityLabel(lastProbe.access) ? identityLabel(lastProbe.access) + " · " : "") +
       lastProbe.versions.join(", ") +
       (lastProbe.exp
         ? " · " +
@@ -344,7 +403,7 @@ function resetProbe() {
 }
 for (const selector of ["#endpoint", "#token", "#connectVersion"])
   $(selector).addEventListener("input", resetProbe);
-function tokenExpiry(token) {
+function tokenClaims(token) {
   try {
     const parts = token.split(".");
     if (
@@ -374,7 +433,7 @@ function tokenExpiry(token) {
       throw Error();
     if (["exp", "nbf"].some((k) => k in claims && !Number.isFinite(claims[k])))
       throw Error();
-    return { exp: claims.exp, nbf: claims.nbf };
+    return { exp: claims.exp, nbf: claims.nbf, username: typeof claims.sun === "string" ? claims.sun : "" };
   } catch {
     throw Error(t("Invalid JWT format"));
   }
@@ -388,7 +447,65 @@ async function requiresToken(path, target) {
     throw e;
   }
 }
-async function checkConnection(login, resumePage = null) {
+function showVersions(versions) {
+  $("#versions").replaceChildren(...["auto", ...versions].map(v => new Option(v, v)));
+}
+async function probeConnection(endpoint, token, manual, username) {
+  const target = await client.connect(endpoint, token, forwarding);
+  const doc = await read("/openapi/v3", target);
+  let ops = catalog(doc);
+  const versions = [...new Set(ops.map((o) => o.version))];
+  if (!versions.length) throw Error(t("No supported Slurm OpenAPI operations found."));
+  if (manual && manual !== "auto") {
+    const wanted = manual.startsWith("v") ? manual : "v" + manual;
+    if (!versions.includes(wanted)) {
+      const error = Error(
+        wanted + " · " + t("Available versions") + ": " + versions.join(", "),
+      );
+      error.versions = versions;
+      throw error;
+    }
+    ops = ops.filter((o) => o.version === wanted);
+  }
+  const knownRead =
+    /^\/(slurm|slurmdb)\/v[0-9.]+\/(ping|diag|nodes|partitions|accounts|users|clusters|jobs|conf)\/?$/;
+  const candidates = ops.filter(
+    (o) =>
+      o.method === "GET" &&
+      knownRead.test(o.path) &&
+      !o.params.some((p) => p.required),
+  );
+  const ordered = [
+    ...new Set([
+      ...candidates.filter((o) => o.path.endsWith("/ping/")),
+      ...candidates,
+    ]),
+  ];
+  let verified = await requiresToken("/openapi/v3", target);
+  if (!ordered.length && !verified)
+    throw Error(t("No read-only operation available for validation"));
+  let accepted = !ordered.length && verified;
+  const tried = new Set();
+  for (const probe of ordered) {
+    if (tried.has(probe.path.replace(probe.version, ""))) continue;
+    tried.add(probe.path.replace(probe.version, ""));
+    try {
+      await read(probe.path, target);
+      accepted = true;
+      if (verified || (await requiresToken(probe.path, target))) {
+        verified = true;
+        break;
+      }
+    } catch (e) {
+      if (!isPermissionDenied(e)) throw e;
+    }
+  }
+  if (!accepted) throw Error(t("Insufficient permission") + " (HTTP 403)");
+  if (!verified) throw Error(t("The endpoints allow anonymous reads; token validity could not be verified."));
+  target.access = await inspectAccess(ops, username, path => read(path, target));
+  return { target, doc, ops, versions };
+}
+async function checkConnection(login, resumePage = null, restored = null) {
   if (!$("#endpoint").reportValidity() || !$("#token").reportValidity()) return;
   if (!$("#connectVersion").checkValidity()) {
     $("#advancedConnection").open = true;
@@ -412,109 +529,58 @@ async function checkConnection(login, resumePage = null) {
       .value.trim()
       .replace(/^SLURM_JWT=/, "")
       .trim();
-    const { exp, nbf } = tokenExpiry(token),
+    const { exp, nbf, username } = tokenClaims(token),
       now = Date.now() / 1000;
     if (exp !== undefined && exp <= now) throw Error(t("Token expired. Generate a new token and paste it here."));
     if (nbf !== undefined && nbf > now) throw Error(t("Token is not yet valid"));
     errorField = $("#endpoint");
-    const target = await client.connect(endpoint, token, forwarding);
-    const doc = await call("/openapi/v3", "GET", undefined, target);
-    if (id !== checkId) return;
-    let ops = catalog(doc);
-    const versions = [...new Set(ops.map((o) => o.version))];
-    if (!versions.length) throw Error(t("No supported Slurm OpenAPI operations found."));
-    $("#versions").replaceChildren(
-      ...["auto", ...versions].map((v) => new Option(v, v)),
-    );
     const manual = $("#connectVersion").value.trim();
-    if (manual && manual !== "auto") {
-      const wanted = manual.startsWith("v") ? manual : "v" + manual;
-      if (!versions.includes(wanted)) {
-        errorField = $("#connectVersion");
-        $("#advancedConnection").open = true;
-        throw Error(
-          wanted + " · " + t("Available versions") + ": " + versions.join(", "),
-        );
-      }
-      ops = ops.filter((o) => o.version === wanted);
-    }
-    const knownRead =
-      /^\/(slurm|slurmdb)\/v[0-9.]+\/(ping|diag|nodes|partitions|accounts|users|clusters|jobs|conf)\/?$/;
-    const candidates = ops.filter(
-      (o) =>
-        o.method === "GET" &&
-        knownRead.test(o.path) &&
-        !o.params.some((p) => p.required),
-    );
-    const ordered = [
-      ...new Set([
-        ...candidates.filter((o) => o.path.endsWith("/ping/")),
-        ...candidates,
-      ]),
-    ];
-    let verified = await requiresToken("/openapi/v3", target);
-    if (!ordered.length && !verified)
-      throw Error(t("No read-only operation available for validation"));
-    let accepted = !ordered.length && verified;
-    const tried = new Set();
-    for (const probe of ordered) {
-      if (id !== checkId) return;
-      if (tried.has(probe.path.replace(probe.version, ""))) continue;
-      tried.add(probe.path.replace(probe.version, ""));
-      try {
-        await call(probe.path, "GET", undefined, target);
-        accepted = true;
-        if (verified || (await requiresToken(probe.path, target))) {
-          verified = true;
-          break;
-        }
-      } catch (e) {
-        if (e.status !== 403) throw e;
-      }
-      if (id !== checkId) return;
-    }
+    const { target, doc, ops, versions } = await probeConnection(endpoint, token, manual, username);
     if (id !== checkId) return;
-    if (!accepted) throw Error(t("Insufficient permission") + " (HTTP 403)");
-    if (!verified) throw Error(t("The endpoints allow anonymous reads; token validity could not be verified."));
-    lastProbe = { versions, exp };
+    showVersions(versions);
+    lastProbe = { versions, exp, access: target.access };
     updateMode();
     message("");
     if (!login) return;
-    const previousPage = connection?.endpoint === endpoint ? current : null;
+    const identity = restored?.key ? restored : identify(endpoint, token, connection);
+    target.cluster = identity.cluster;
+    target.key = identity.key;
+    target.name = $("#profileName").value.trim() || identity.name || "";
+    const previousPage = sameProfile(connection, target) ? current : null;
     target.version = manual;
-    if (connection?.endpoint !== endpoint) {
+    if (!previousPage) {
       foldedAccounts.clear();
       listViews.clear();
+      current = null;
       $("#search").value = "";
+      closeListTool();
     }
     connection = target;
-    document.body.classList.remove("editing-connection");
     addEndpointChoice(endpoint);
-    spec = doc;
-    operations = ops;
-    const storageMessage = resumePage
-      ? ""
-      : rememberConnection(endpoint, token);
+    applyAccess(doc, ops, target.access);
+    const storageMessage = restored ? "" : rememberConnection(target);
     autofilledFor = "";
     $("#token").value = "";
-    $("#connect").hidden = true;
     $("#status").textContent = t("Connected");
-    $("#connection").classList.remove("active");
     $("#status").className = "online";
-    $("#address").textContent = endpoint;
-    for (const b of $$("nav button")) {
-      const enabled = Boolean(availablePage(b.dataset.page));
-      b.disabled = !enabled;
-      b.hidden = !enabled;
-    }
     delete document.body.dataset.starting;
-    const loadingPage = navigate(
-      availablePage(resumePage) || availablePage(previousPage) ||
+    let route = readRoute(location.hash, pages);
+    const page = availablePage(resumePage) || availablePage(previousPage) ||
         availablePage(requestedPage) ||
-        Object.keys(pages).map(availablePage).find(Boolean),
-    );
-    restoreDetailPage();
+        Object.keys(pages).map(availablePage).find(Boolean);
+    const legacy = history.state?.recordDetail || history.state?.jobDetail;
+    if (!route && restored && legacy?.endpoint === endpoint && legacy.page === page && legacy.id) {
+      const resource = {nodes: "node", clusters: "cluster"}[page] || "job";
+      const hash = routeHash(target, page, {resource, id: legacy.id});
+      history.replaceState({detailQuery: legacy.query || ""}, "", hash);
+      route = readRoute(hash, pages);
+    }
+    const restoreDetail = sameProfile(route, target) && route.page === page && route.id;
+    const fromList = !restored && location.hash === "#/profiles";
+    const loadingPage = navigate(page, restoreDetail ? "restore" : fromList ? "push" : "replace");
+    if (restoreDetail) restoreDetailPage(route);
     await loadingPage;
+    if (connection !== target) return;
     if (!saveSession())
       message(t("Tab storage is unavailable. Reconnect after refreshing."));
     else if (storageMessage) message(storageMessage);
@@ -528,6 +594,11 @@ async function checkConnection(login, resumePage = null) {
     if (id === checkId) {
       delete document.body.dataset.starting;
       message("");
+      if (e.versions) {
+        showVersions(e.versions);
+        errorField = $("#connectVersion");
+        $("#advancedConnection").open = true;
+      }
       showLoginError(e.status === 401 ? $("#token") : errorField,
         e instanceof TypeError || e.name === "TimeoutError"
           ? t("Cannot reach the cluster. Check the endpoint, network or CORS settings.")
@@ -547,33 +618,149 @@ $("#connectVersion").addEventListener(
   "invalid",
   () => ($("#advancedConnection").open = true),
 );
-function closeConnectionSettings() {
-  if (!document.body.classList.contains("editing-connection")) return;
-  document.body.classList.remove("editing-connection");
+function closeSettings() {
+  $("#preferences").hidden = true;
+  $("#settingsButton").removeAttribute("aria-current");
+}
+function closeConnections() {
   $("#connect").hidden = true;
+  $("#profilesPage").hidden = true;
+  $("#profileGroups").replaceChildren();
   $("#connection").classList.remove("active");
+  $("#connection").removeAttribute("aria-current");
   $("#token").value = "";
   autofilledFor = "";
+  editingKey = "";
   resetProbe();
 }
-$("#connection").onclick = () => {
-  if (!connection || document.body.classList.contains("editing-connection")) return;
-  document.body.classList.add("editing-connection");
-  $("#connection").classList.add("active");
-  $("#endpoint").value = connection.endpoint;
-  $("#token").value = connection.token;
-  autofilledFor = connection.endpoint;
-  $("#connectVersion").value = connection.version || "";
+function applyAccess(doc, ops, access) {
+  spec = doc;
+  connection.access = access;
+  operations = ops.filter(op => visibleOperation(op, access));
+  renderIdentity();
+  for (const button of $$("nav button")) {
+    const enabled = Boolean(availablePage(button.dataset.page));
+    button.disabled = !enabled;
+    button.hidden = !enabled;
+  }
+}
+function drawProfiles() {
+  renderProfileList($("#profileGroups"), connection, {
+    icon: uiIcon,
+    edit: editProfile,
+    switchUser(profile) {
+      if (profile === connection) {
+        const page = availablePage(current) || Object.keys(pages).map(availablePage).find(Boolean);
+        navigate(page, "replace");
+        return;
+      }
+      editProfile(profile);
+      if (profile.token) checkConnection(true);
+    },
+    async check(profile) {
+      const { username, exp, nbf } = tokenClaims(profile.token);
+      const now = Date.now() / 1000;
+      if (exp <= now) throw Error(t("Token expired. Generate a new token and paste it here."));
+      if (nbf > now) throw Error(t("Token is not yet valid"));
+      const { target, doc, ops } = await probeConnection(profile.endpoint, profile.token, profile.version, username);
+      if (profile === connection && !$("#profilesPage").hidden) {
+        applyAccess(doc, ops, target.access);
+        pageControls();
+        if (columns[current]) render();
+      }
+      const saved = profiles().find(item => sameProfile(item, profile));
+      if (saved?.token === profile.token && saved.version === profile.version)
+        saveProfile({ ...saved, username, role: target.access.role });
+      return target.access;
+    },
+    forget(profile) {
+      if (!confirm(t("Forget this saved connection?") + "\n" + profileLabel(profile))) return;
+      try {
+        saveProfile({ ...profile, rememberAddress: false, token: "" });
+        renderEndpoints();
+        openProfiles(false);
+      } catch {
+        alert(t("The browser could not clear the saved data."));
+      }
+    },
+  });
+}
+function openSidebarPage(hash, push) {
+  $("#taskDialog").close();
+  $("#action").close();
+  if (location.hash !== hash) {
+    if (push) history.pushState(null, "", hash);
+    else history.replaceState(null, "", hash);
+  }
+  for (const item of $$("nav button.active")) {
+    item.classList.remove("active");
+    item.removeAttribute("aria-current");
+  }
+  $("main").scrollTop = 0;
+}
+function openSettings(push = true) {
+  closeConnections();
+  openSidebarPage("#/settings", push);
+  $("#preferences").hidden = false;
+  $("#settingsButton").setAttribute("aria-current", "page");
+  $("#preferencesTitle").focus();
+}
+$("#settingsButton").onclick = () => openSettings();
+function openProfiles(push = true) {
+  closeSettings();
+  openSidebarPage("#/profiles", push);
   $("#connect").hidden = false;
-  resetProbe();
-  $("#endpoint").focus();
+  $("#connection").classList.add("active");
+  $("#connection").setAttribute("aria-current", "page");
+  const hasProfiles = Boolean(connection || profiles().length);
+  $("#profilesPage").hidden = !hasProfiles;
+  $("#login").hidden = hasProfiles;
+  $("#editorHeading").hidden = true;
+  $("#disconnectCluster").hidden = !connection;
+  loadProfile(null);
+  if (!hasProfiles && link.has("version")) {
+    $("#connectVersion").value = link.get("version");
+    updateMode();
+  }
+  drawProfiles();
+  $("#profilesTitle").focus();
+}
+function editProfile(profile) {
+  $("#profilesPage").hidden = true;
+  $("#profileGroups").replaceChildren();
+  $("#login").hidden = false;
+  $("#editorHeading").hidden = false;
+  const title = $("#editorTitle");
+  title.dataset.text = profile ? "Edit connection" : "Add connection";
+  title.textContent = t(title.dataset.text);
+  if (profile && profile === connection) loadActiveProfile(profile);
+  else loadProfile(profile);
+  if (!profile) {
+    $("#endpoint").value = connection?.endpoint || preset;
+    $("#rememberAddress").checked = true;
+  }
+  $("main").scrollTop = 0;
+  $(profile && !profile.token ? "#token" : "#profileName").focus();
+}
+$("#connection").onclick = () => openProfiles();
+$("#connection").onkeydown = event => {
+  if (event.key === "Escape") $("#connectionTip").hidden = true;
 };
-$("#returnWorkspace").onclick = closeConnectionSettings;
+$("#connection").onfocus = $("#connection").onpointerenter = () => {
+  $("#connectionTip").hidden = false;
+};
+$("#backToProfiles").onclick = () => openProfiles(false);
+$("#addProfile").onclick = () => editProfile(null);
+function loadActiveProfile(active) {
+  const saved = profiles().find(profile => sameProfile(profile, active));
+  loadProfile(active);
+  $("#rememberAddress").checked = Boolean(saved?.rememberAddress);
+  $("#rememberToken").checked = Boolean(saved?.token);
+}
 $("#disconnectCluster").onclick = () => {
-  closeConnectionSettings();
   clearSession();
   disconnect();
-  fillMatchingToken();
+  openProfiles(false);
 };
 const findOp = (method, suffix, group) =>
   operations.find(
@@ -583,6 +770,7 @@ const findOp = (method, suffix, group) =>
   );
 function availablePage(page) {
   if (!page) return null;
+  if (page === "home") return page;
   return (
     (page === "accounts" ? ["accounts", "users", "associations"] : [page]).find(
       (id) => pageOperations(id).length,
@@ -601,31 +789,34 @@ function limitSchema(op) {
 }
 const isAccounting = (page) =>
   ["accounts", "users", "associations"].includes(page);
-const compactNav = matchMedia("(max-width: 720px)");
-function updateResourceNav() {
-  const nav = $("#resourceNav");
-  const compact = compactNav.matches && typeof nav.showPopover === "function";
-  nav.toggleAttribute("popover", compact);
-  $("#resourceMenu").hidden = !compact || !connection || !nav.querySelector("button:not([hidden])");
-  $("#resourceMenu").classList.toggle("active", Boolean(nav.querySelector("button.active")));
+function showHome() {
+  const queries = ["jobs", "nodes", "partitions"].map(page => ({
+    page, op: findOp("GET", page + "/", "slurm"),
+  })).filter(item => item.op);
+  const submit = pageOperations("jobs").find(op => op.method === "POST" && /\/job\/submit\/?$/.test(op.path));
+  $("#refresh").hidden = !queries.length;
+  renderHome($("#home"), {
+    connected: Boolean(connection), icon: uiIcon, available: availablePage, visit: navigate,
+    queries, read, openConnections: () => openProfiles(),
+    showCommand() {
+      openProfiles();
+      if (!$("#profilesPage").hidden) editProfile(null);
+      $(".command-block").open = true;
+      $("#copy-command").focus();
+    },
+    submit: submit && (() => openOperation(submit)),
+  });
 }
-function revealCurrentNav() {
-  if (compactNav.matches) return;
-  const nav = $("aside nav"), item = nav.querySelector('[aria-current="page"]');
-  if (!item) return;
-  const area = nav.getBoundingClientRect(), rect = item.getBoundingClientRect();
-  if (rect.top < area.top + 3) nav.scrollTop += rect.top - area.top - 3;
-  else if (rect.bottom > area.bottom - 3) nav.scrollTop += rect.bottom - area.bottom + 3;
-}
-compactNav.addEventListener("change", () => {
-  updateResourceNav();
-  revealCurrentNav();
-});
-async function navigate(page) {
-  closeConnectionSettings();
+async function navigate(page, mode = "push") {
+  closeSettings();
+  closeConnections();
   if (!$("#detailPage").hidden) {
-    history.replaceState(null, "", location.pathname + location.search);
     leaveDetailPage();
+  }
+  if (mode !== "restore") {
+    const hash = connection ? routeHash(connection, page) : "#/home";
+    if (mode === "replace") history.replaceState(null, "", hash);
+    else if (location.hash !== hash) history.pushState(null, "", hash);
   }
   if (current && columns[current]) mainView().search=$("#search").value;
   const request = ++seq;
@@ -641,30 +832,32 @@ async function navigate(page) {
   $("#taskDialog").close();
   selected = null;
   $("#resourceResult").replaceChildren();
-  $("#crumb").textContent = t(pages[page][0]);
   $$("nav button").forEach((b) =>
     b.classList.toggle(
       "active",
       b.dataset.page === (isAccounting(page) ? "accounts" : page),
     ),
   );
-  if ($("#resourceNav").hasAttribute("popover")) $("#resourceNav").hidePopover();
   for (const b of $$("nav button")) {
     if (b.classList.contains("active")) b.setAttribute("aria-current", "page");
     else b.removeAttribute("aria-current");
   }
-  updateResourceNav();
-  if (pageChanged) revealCurrentNav();
-  if (page !== "associations") associationFilter = "";
+  if (pageChanged || page === "home") {
+    $("main").scrollTop = 0;
+    revealCurrentNav();
+  }
   const [name, , group, key] = pages[page];
   $("#title").textContent = t(name);
 
-  $("#listName").textContent = t(name);
   data = [];
+  reservationNames = undefined;
   accountGroups = null;
   $("#summaryTable").hidden = $("#metrics").hidden = !columns[page];
+  pageControls();
+  $("#home").hidden = page !== "home";
+  if (page === "home") return showHome();
+  $("#home").replaceChildren();
   if (!columns[page]) {
-    pageControls();
     const primary = pageOperations(page).find(
       (op) =>
         op.method === "GET" &&
@@ -676,8 +869,10 @@ async function navigate(page) {
     if (primary) {
       message(t("Loading…"));
       try {
-        const result = await call(primary.path);
+        const result = await read(primary.path);
         if (request === seq) {
+          if (page === "reservations" && Array.isArray(result.reservations))
+            reservationNames = new Set(result.reservations.map(row => row.name.toLowerCase()));
           showResult($("#resourceResult"), result);
           message("");
         }
@@ -694,7 +889,7 @@ async function navigate(page) {
   try {
     const op = findOp("GET", key + "/", group);
     if (!op) throw Error(t("This endpoint does not expose this operation."));
-    const result = await call(op.path);
+    const result = await read(op.path);
     if (request !== seq) return;
     if (!Array.isArray(result[key]))
       throw Error(t("The response does not match the API schema."));
@@ -706,7 +901,7 @@ async function navigate(page) {
       if (associations) {
         render();
         try {
-          const links = await call(associations.path);
+          const links = await read(associations.path);
           if (request !== seq) return;
           if (Array.isArray(links.associations)) accountGroups = buildAccountGroups(data, links.associations);
         } catch (error) {
@@ -726,7 +921,7 @@ async function navigate(page) {
 $$("nav button").forEach(
   (b) =>
     (b.onclick = () => {
-      navigate(b.dataset.page);
+      navigate(availablePage(b.dataset.page));
     }),
 );
 $("#refresh").onclick = () => navigate(current);
@@ -824,9 +1019,10 @@ function scheduleColumnLayout() {
   cancelAnimationFrame(columnLayoutFrame);
   columnLayoutFrame = requestAnimationFrame(() => {
     for (const table of document.querySelectorAll("table")) columnLayouts.get(table)?.();
+    positionListTool();
   });
 }
-window.addEventListener("resize", scheduleColumnLayout);
+setupSidebar(scheduleColumnLayout);
 document.addEventListener("toggle", scheduleColumnLayout, true);
 function listHeader(head, fields, view, refresh) {
   head.replaceChildren();
@@ -840,46 +1036,155 @@ function listHeader(head, fields, view, refresh) {
       table?.querySelector('[data-sort="'+key+'"]')?.focus({preventScroll:true});
     });
     button.dataset.sort = key;
+    if (deepTranslation) button.title = key;
     if (view.sort === key) th.setAttribute("aria-sort",view.direction === 1 ? "ascending":"descending");
     th.append(button); head.append(th);
   }
   head.append(el("th",t("Actions")));
 }
-function listTools(filters, choices, fields, keys, rows, view, valueOf, refresh, resetSearch) {
-  filters.replaceChildren();
-  const columns = el("div", null, "column-list");
-  choices.replaceChildren(el("summary", t("Columns")), columns);
-  const selects = [];
-  for (const key of keys) {
-    const label = el("label", t(fields.find(([k])=>k===key)[1]));
-    const select = el("select");
-    select.dataset.filter=key;
-    select.add(new Option(t("All"),""));
-    const values = new Set(rows.flatMap(row=>filterValues(valueOf(row,key))));
-    if (view.filters.has(key)) values.add(view.filters.get(key));
-    for (const value of [...values].sort()) select.add(new Option(value,value));
-    select.value=view.filters.get(key)||"";
-    select.onchange=()=>{
-      if (select.value) view.filters.set(key,select.value); else view.filters.delete(key);
-      refresh();
-    };
-    selects.push(select); label.append(select); filters.append(label);
+let nextToolId = 0;
+function closeListTool(restoreFocus = false) {
+  const button = $('.list-toggle[aria-expanded="true"]');
+  if (!button) return;
+  button.setAttribute("aria-expanded", "false");
+  button.nextElementSibling.hidden = true;
+  if (restoreFocus) button.focus({preventScroll: true});
+}
+function positionListTool() {
+  const button = $('.list-toggle[aria-expanded="true"]');
+  if (!button) return;
+  const panel = button.nextElementSibling;
+  const rect = button.getBoundingClientRect();
+  const below = window.innerHeight - rect.bottom - 16;
+  const above = rect.top - 16;
+  panel.style.removeProperty("max-height");
+  const flip = below < panel.offsetHeight && above > below;
+  panel.style.maxHeight = Math.min(480, Math.max(140, flip ? above : below)) + "px";
+  const top = flip ? rect.top - panel.offsetHeight - 8 : rect.bottom + 8;
+  panel.style.top = Math.max(8, Math.min(top, window.innerHeight - panel.offsetHeight - 8)) + "px";
+  panel.style.left = Math.max(8, Math.min(rect.right - panel.offsetWidth, window.innerWidth - panel.offsetWidth - 8)) + "px";
+}
+for (const event of ["pointerdown", "focusin"]) {
+  document.addEventListener(event, e => {
+    const button = $('.list-toggle[aria-expanded="true"]');
+    if (button && !button.parentElement.contains(e.target)) closeListTool();
+  });
+}
+document.addEventListener("keydown", e => {
+  if (e.key === "Escape" && $('.list-toggle[aria-expanded="true"]')) {
+    e.preventDefault();
+    closeListTool(true);
   }
-  filters.append(actionButton("Reset filters",()=>{
-    view.filters.clear(); selects.forEach(s=>s.value=""); resetSearch(); refresh();
-  }));
-  fields.forEach(([key,title],i)=>{
-    const label=el("label"),box=el("input");
-    box.type="checkbox"; box.checked=view.visible.has(key); box.disabled=i===0;
-    box.dataset.column = key;
-    box.onchange=()=>{
-      view.selectedColumns = new Set(
-        Array.from(choices.querySelectorAll("[data-column]:checked"), input => input.dataset.column),
-      );
-      if (!box.checked && view.sort === key) view.sort="";
+});
+for (const container of [$("main"), $("#taskScroll")])
+  container.addEventListener("scroll", () => closeListTool());
+window.addEventListener("resize", positionListTool);
+
+function listTool(host, title, icon, content, reset) {
+  const panel = el("div", null, "list-popup");
+  panel.setAttribute("role", "group");
+  panel.setAttribute("aria-label", t(title));
+  panel.id = "list-tool-" + ++nextToolId;
+  panel.hidden = true;
+  const button = actionButton(title, () => {
+    const opening = panel.hidden;
+    closeListTool();
+    if (!opening) return;
+    button.setAttribute("aria-expanded", "true");
+    panel.hidden = false;
+    positionListTool();
+  });
+  button.className = "list-toggle";
+  button.prepend(uiIcon(icon));
+  button.setAttribute("aria-controls", panel.id);
+  button.setAttribute("aria-expanded", "false");
+  const header = el("div", null, "list-popup-heading");
+  header.append(el("strong", t(title)), reset);
+  panel.append(header, content);
+  host.replaceChildren(button, panel);
+  return button;
+}
+function listTools(filters, choices, fields, keys, rows, view, valueOf, refresh, resetSearch) {
+  const filterList = el("div", null, "filter-list");
+  const selects = new Map();
+  const chips = filters.closest(".toolbar, .record-tools").querySelector(".filter-chips");
+  const reset = actionButton("Reset filters", () => {
+    view.filters.clear();
+    for (const select of selects.values()) select.value = "";
+    resetSearch();
+    updateFilters();
+    refresh();
+  });
+  const filterButton = listTool(filters, "Filters", "sliders", filterList, reset);
+  const count = el("span", null, "filter-count");
+  filterButton.append(count);
+  const titles = new Map(fields);
+  function updateFilters() {
+    count.textContent = view.filters.size || "";
+    filterButton.classList.toggle("customized", view.filters.size > 0);
+    chips.replaceChildren();
+    for (const [key, value] of view.filters) {
+      const label = t(titles.get(key)) + " · " + value;
+      const chip = actionButton("Remove", () => {
+        selects.get(key).value = "";
+        view.filters.delete(key);
+        updateFilters();
+        refresh();
+        filterButton.focus({preventScroll: true});
+      });
+      chip.title = t("Remove") + " · " + label;
+      chip.setAttribute("aria-label", chip.title);
+      chip.replaceChildren(el("span", label), uiIcon("clear"));
+      chips.append(chip);
+    }
+  }
+  for (const key of keys) {
+    const label = el("label", t(titles.get(key)));
+    const select = el("select");
+    select.dataset.filter = key;
+    select.add(new Option(t("All"), ""));
+    const values = new Set(rows.flatMap(row => filterValues(valueOf(row, key))));
+    if (view.filters.has(key)) values.add(view.filters.get(key));
+    for (const value of [...values].sort()) select.add(new Option(value, value));
+    select.value = view.filters.get(key) || "";
+    select.onchange = () => {
+      if (select.value) view.filters.set(key, select.value);
+      else view.filters.delete(key);
+      updateFilters();
       refresh();
     };
-    label.append(box,document.createTextNode(t(title))); columns.append(label);
+    selects.set(key, select);
+    label.append(select);
+    filterList.append(label);
+  }
+  updateFilters();
+  const columns = el("div", null, "column-list");
+  const auto = actionButton("Auto fit", () => {
+    delete view.selectedColumns;
+    columnButton.classList.remove("customized");
+    auto.disabled = true;
+    refresh();
+  });
+  const columnButton = listTool(choices, "Columns", "columns", columns, auto);
+  columnButton.classList.toggle("customized", Boolean(view.selectedColumns));
+  auto.disabled = !view.selectedColumns;
+  fields.forEach(([key, title], index) => {
+    const label = el("label"), box = el("input");
+    box.type = "checkbox";
+    box.checked = view.visible.has(key);
+    box.disabled = index === 0;
+    box.dataset.column = key;
+    box.onchange = () => {
+      view.selectedColumns = new Set(
+        Array.from(columns.querySelectorAll(":checked"), input => input.dataset.column),
+      );
+      if (!box.checked && view.sort === key) view.sort = "";
+      auto.disabled = false;
+      columnButton.classList.add("customized");
+      refresh();
+    };
+    label.append(box, document.createTextNode(t(title)));
+    columns.append(label);
   });
 }
 const mainKeys = {
@@ -911,7 +1216,7 @@ function mainValue(row,key) {
 }
 function drawMainTools() {
   listTools($("#queueFilters"),$("#queueColumns"),mainFields(),mainFilters[current],data,
-    mainView(),mainValue,render,()=>{$("#search").value="";associationFilter="";});
+    mainView(), mainValue, render, () => { $("#search").value = ""; });
 }
 const columns = {
   accounts: ["Account", "Organization", "Description", "Actions"],
@@ -961,7 +1266,6 @@ function cells(r) {
     r.partition || t("All partitions"),
   ];
 }
-let associationFilter = "";
 function actionButton(title, fn) {
   const b = el("button", t(title));
   b.type = "button";
@@ -995,12 +1299,8 @@ function isPageDetail(op) {
   const { resource, parameter } = detailConfig();
   return op.path.replace(/\/$/, "").endsWith("/" + resource + "/{" + parameter + "}");
 }
-function readDetailRoute() {
-  return history.state?.recordDetail || history.state?.jobDetail;
-}
 function updateDetailTitle(id) {
   const title = t(detailConfig().title);
-  $("#crumb").textContent = title;
   $("#detailPageTitle").textContent = title + (detailConfig() === jobDetail ? " #" : " · ") + id;
 }
 async function loadPageDetail(container, op, id, query = "") {
@@ -1008,8 +1308,8 @@ async function loadPageDetail(container, op, id, query = "") {
   view.setAttribute("aria-live", "polite");
   container.replaceChildren(view);
   try {
-    if (!id || [".", ".."].includes(id) || id.includes("/")) throw Error(t("Invalid path parameter"));
-    const result = await call(op.path.replace("{" + detailConfig().parameter + "}", encodeURIComponent(id)) + query);
+    if (!id?.trim() || [".", ".."].includes(id) || id.includes("/")) throw Error(t("Invalid path parameter"));
+    const result = await read(op.path.replace("{" + detailConfig().parameter + "}", encodeURIComponent(id)) + query);
     if (!view.isConnected) return;
     showResult(view, result, true);
   } catch (error) {
@@ -1027,8 +1327,8 @@ function openDetailPage(op, id, query = "", push = true) {
       [node, node.scrollTop, node.scrollLeft]);
   }
   if (push) {
-    const route = { page: current, endpoint: connection.endpoint, id, query };
-    history.pushState({ recordDetail: route }, "", "#" + detailConfig().resource + "=" + encodeURIComponent(id));
+    const hash = routeHash(connection, current, {resource: detailConfig().resource, id});
+    history.pushState({detailQuery: query, fromList: true}, "", hash);
   }
   $("#panel").hidden = true;
   $("#detailPage").hidden = false;
@@ -1042,22 +1342,54 @@ function leaveDetailPage() {
   $("#detailPageContent").replaceChildren();
   $("#panel").hidden = !connection;
   scheduleColumnLayout();
-  if (current) $("#crumb").textContent = t(pages[current][0]);
   for (const [node, top, left] of listScroll) node.scrollTo(left, top);
   listScroll = [];
   if (returnFocus?.isConnected) returnFocus.focus({ preventScroll: true });
   returnFocus = null;
 }
-function restoreDetailPage() {
-  const route = readDetailRoute();
-  if (connection && route?.endpoint === connection.endpoint && route.page === current) {
+function restoreDetailPage(route) {
+  if (route.resource === detailConfig().resource) {
     const op = pageOperations(current).find(isPageDetail);
-    if (op) return openDetailPage(op, route.id, route.query, false);
+    if (op) return openDetailPage(op, route.id, history.state?.detailQuery || "", false);
   }
+  history.replaceState(null, "", routeHash(connection, current));
   if (!$("#detailPage").hidden) leaveDetailPage();
 }
-window.addEventListener("popstate", restoreDetailPage);
-$("#backToList").onclick = () => history.back();
+window.addEventListener("popstate", async () => {
+  if (location.hash === "#/settings") return openSettings(false);
+  if (location.hash === "#/profiles") return openProfiles(false);
+  if (location.hash === "#/home" || !location.hash) return navigate("home", "replace");
+  const fromSidebar = !$("#connect").hidden || !$("#preferences").hidden;
+  closeSettings();
+  closeConnections();
+  const route = readRoute(location.hash, pages);
+  if (!sameProfile(connection, route)) {
+    clearSession();
+    disconnect();
+    loadProfile(null);
+    if (location.hash) await restoreSession(route);
+    return;
+  }
+  resetProbe();
+  $("#action").close();
+  $("#taskDialog").close();
+  if (availablePage(route.page) !== route.page) {
+    if (!availablePage(current)) return navigate(Object.keys(pages).map(availablePage).find(Boolean), "replace");
+    history.replaceState(null, "", routeHash(connection, current));
+    leaveDetailPage();
+    return;
+  }
+  if (route.page !== current || fromSidebar) navigate(route.page, "restore");
+  if (route.id) restoreDetailPage(route);
+  else if (!$("#detailPage").hidden) leaveDetailPage();
+});
+$("#backToList").onclick = () => {
+  if (history.state?.fromList) history.back();
+  else {
+    history.replaceState(null, "", routeHash(connection, current));
+    leaveDetailPage();
+  }
+};
 function recordDetailButton(op, id) {
   return actionButton(detailConfig().title, () => openDetailPage(op, String(id)));
 }
@@ -1067,8 +1399,9 @@ function openDetailLookup(op) {
   area.hidden = false;
   const form = el("form");
   area.replaceChildren(form);
-  const label = el("label", t(detailConfig().field)), input = el("input");
+  const label = el("label", t(detailConfig().field) + " *"), input = el("input");
   input.required = true;
+  input.pattern = ".*\\S.*";
   input.dataset.key = detailConfig().parameter;
   label.append(input);
   form.append(label);
@@ -1076,15 +1409,17 @@ function openDetailLookup(op) {
   const more = el("details");
   more.append(el("summary", t("More filters")));
   for (const p of op.params.map(p => resolve(p)).filter(p => p.in === "query")) {
-    const field = el("label", fieldLabel(p.name));
+    const field = el("label", fieldLabel(p.name) + (p.required ? " *" : ""));
     const control = el(p.schema?.enum ? "select" : "input");
     if (p.schema?.enum) {
       for (const value of ["", ...p.schema.enum]) control.add(new Option(value, value));
     }
     control.name = p.name;
     control.required = Boolean(p.required);
+    if (control.required && control.type === "text") control.pattern = ".*\\S.*";
+    if (deepTranslation) field.title = p.name;
     field.append(control);
-    more.append(field);
+    (p.required ? form : more).append(field);
   }
   if (more.childElementCount > 1) form.append(more);
   const run = el("button", t("View"), "primary");
@@ -1104,63 +1439,98 @@ function openDetailLookup(op) {
   };
   input.focus();
 }
+function uiIcon(name) {
+  const icon = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  const use = document.createElementNS(icon.namespaceURI, "use");
+  use.setAttribute("href", "#i-" + name);
+  icon.setAttribute("class", "icon");
+  icon.setAttribute("aria-hidden", "true");
+  icon.append(use);
+  return icon;
+}
+function openOperation(op) {
+  choose(op);
+  const suffix = op.path.split("/").slice(3).join("/");
+  if (op.method === "POST") {
+    const seeds = {
+      "accounts/": {
+        accounts: [{ name: "", description: "", organization: "" }],
+      },
+      "users/": { users: [{ name: "" }] },
+      "associations/": {
+        associations: [
+          { account: listViews.get("associations")?.filters.get("account") || "", user: "", cluster: "" },
+        ],
+      },
+      "job/allocate": { job: {} },
+      "job/submit": { script: "#!/bin/bash\n", job: {} },
+    };
+    if (seeds[suffix] && op.op.requestBody) setBody(op, seeds[suffix]);
+  }
+}
 function pageControls() {
   const tabs = $("#accountTabs"),
     actions = $("#resourceActions");
   tabs.hidden = !isAccounting(current);
   tabs.replaceChildren();
+  const expanded = actions.dataset.page === current && $("#extraActions")?.hidden === false;
+  actions.dataset.page = current;
   actions.replaceChildren();
   if (isAccounting(current)) {
     for (const page of ["accounts", "users", "associations"]) {
       if (!pageOperations(page).length) continue;
       const b = actionButton(pages[page][0], () => {
         $("#search").value = "";
-        associationFilter = "";
         navigate(page);
       });
       b.classList.toggle("active", page === current);
+      b.setAttribute("aria-pressed", String(page === current));
       tabs.append(b);
     }
   }
-  for (const op of pageOperations(current)) {
+  const available = pageOperations(current);
+  const search = available.find(op => op.method === "GET" && !op.path.includes("{") && !describe(op).confirm);
+  const extra = el("div", null, "extra-actions");
+  extra.id = "extraActions";
+  for (const op of available) {
     if (isPageDetail(op)) {
       const lookup = actionButton(describe(op).title, () => openDetailLookup(op));
       lookup.dataset.detailLookup = "";
+      lookup.prepend(uiIcon("search"));
       actions.append(lookup);
       continue;
     }
-    const b = actionButton(describe(op).title, () => {
-      choose(op);
-      const suffix = op.path.split("/").slice(3).join("/");
-      if (op.method === "POST") {
-        const seeds = {
-          "accounts/": {
-            accounts: [{ name: "", description: "", organization: "" }],
-          },
-          "users/": { users: [{ name: "" }] },
-          "associations/": {
-            associations: [
-              { account: associationFilter, user: "", cluster: "" },
-            ],
-          },
-          "job/submit": { script: "#!/bin/bash\n", job: { name: "" } },
-        };
-        if (seeds[suffix] && op.op.requestBody) setBody(op, seeds[suffix]);
-      }
-    });
-    if ($("#resourceNav").querySelector('[data-page="' + current + '"]')) {
-      const icon = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-      const use = document.createElementNS(icon.namespaceURI, "use");
-      use.setAttribute("href", "#i-" + (op.method === "DELETE" ? "remove" :
-        describe(op).confirm ? "edit" : "search"));
-      icon.setAttribute("class", "icon");
-      icon.setAttribute("aria-hidden", "true");
-      icon.append(use);
-      b.prepend(icon);
-      b.classList.add("resource-action");
+    const b = actionButton(describe(op).title, () => openOperation(op));
+    const submit = op.method === "POST" && /\/job\/submit\/?$/.test(op.path);
+    const query = op.method === "GET" && !describe(op).confirm;
+    let icon = query ? "search" : "edit";
+    if (submit) icon = "play";
+    if (op.method === "DELETE") icon = "remove";
+    b.prepend(uiIcon(icon));
+    if (submit) {
+      b.classList.add("primary");
+      actions.prepend(b);
+    } else if (available.length <= 4 || op === search) {
+      actions.append(b);
+    } else {
+      extra.append(b);
     }
-    actions.append(b);
   }
+  if (extra.childElementCount) {
+    const more = actionButton("More operations", () => {
+      extra.hidden = !extra.hidden;
+      more.setAttribute("aria-expanded", String(!extra.hidden));
+    });
+    extra.hidden = !expanded;
+    more.setAttribute("aria-expanded", String(!extra.hidden));
+    more.setAttribute("aria-controls", extra.id);
+    more.prepend(uiIcon("sliders"));
+    actions.append(more, extra);
+  }
+}
+function canManageJob(row) {
+  const { role, username } = connection.access;
+  return role !== "Standard user" || row.user_name === username;
 }
 function rowActions(row, td) {
   if (current === "accounts" || current === "users") {
@@ -1193,8 +1563,9 @@ function rowActions(row, td) {
     if (account && availablePage("associations"))
       td.append(
         actionButton("Memberships", () => {
-          associationFilter = row.name;
-          $("#search").value = "";
+          const view = listView("associations", mainKeys.associations);
+          view.filters.set("account", row.name);
+          view.search = "";
           navigate("associations");
         }),
       );
@@ -1222,6 +1593,7 @@ function rowActions(row, td) {
   } else if (current === "jobs") {
     const detail = findOp("GET", "job/{job_id}", "slurm");
     if (detail) td.append(recordDetailButton(detail, row.job_id));
+    if (!canManageJob(row)) return;
     const edit = findOp("POST", "job/{job_id}", "slurm");
     if (edit) td.append(actionButton("Edit", () => choose(edit, row)));
     if (findOp("DELETE", "job/{job_id}", "slurm"))
@@ -1364,11 +1736,9 @@ function renderAccountTree(body, query) {
   }
 }
 function render() {
-  pageControls();
   const query = $("#search").value.toLowerCase().trim();
   const view=mainView(), fields=mainFields();
-  const rows = data.filter(r => (!associationFilter || r.account === associationFilter) &&
-    matchesFilters(view,r,mainValue) && cells(r).join(" ").toLowerCase().includes(query));
+  const rows = data.filter(r => matchesFilters(view,r,mainValue) && cells(r).join(" ").toLowerCase().includes(query));
   sortList(rows,view,mainValue);
   const header=el("tr");
   listHeader(header,fields,view,render);
@@ -1400,9 +1770,11 @@ function render() {
       [t("Account"), new Set(data.map((r) => r.account)).size],
       [t("User"), new Set(data.map((r) => r.user).filter(Boolean)).size],
     );
+  const icons = current === "jobs" ? ["jobs", "play", "clock"] : ["layers", "associations", "shares"];
   $("#metrics").replaceChildren(
-    ...stats.map(([label, n]) => {
+    ...stats.map(([label, n], index) => {
       const box = el("div", null, "metric");
+      box.append(uiIcon(icons[index]));
       box.append(el("span", label));
       box.append(el("strong", n));
       return box;
@@ -1437,7 +1809,7 @@ function render() {
   }
   if (!body.rows.length) {
     const tr = el("tr"),
-      td = el("td", t("No matching records"));
+      td = el("td", t("No matching records"), "empty-list");
     td.colSpan = header.cells.length;
     tr.append(td);
     body.append(tr);
@@ -1452,7 +1824,7 @@ function confirmAction(title, detail, limit, execute, drain = false) {
   reason.value = "";
   reason.setCustomValidity("");
   $("#actionTitle").textContent = title;
-  $("#detail").textContent = detail;
+  $("#detail").textContent = [identityLabel(connection.access), profileLabel(connection), detail].filter(Boolean).join("\n");
   $("#limitLabel").hidden = $("#limit").hidden = limit === undefined;
   $("#limit").required = limit !== undefined;
   $("#limit").value = Number.isInteger(limit) ? limit : "";
@@ -1541,7 +1913,8 @@ let readBody;
 function setBody(o, value) {
   const schema = resolve(o.op.requestBody).content?.["application/json"]
     ?.schema;
-  readBody = bodyEditor($("#bodyFields"), schema, resolve, t, value);
+  const resource = resourcePath(o);
+  readBody = bodyEditor($("#bodyFields"), schema, resolve, t, value, resource);
 }
 function setRecordEditor(op, row, node) {
   const schema = resolve(
@@ -1577,9 +1950,11 @@ function setRecordEditor(op, row, node) {
       continue;
     if (!timed && !strings && property.type !== "string") continue;
     delete remaining[key];
-    const label = el("label", t(title)),
+    const required = schema.required?.includes(key);
+    const label = el("label", t(title) + (required ? " *" : "")),
       input = el(key === "comment" ? "textarea" : "input");
     input.dataset.jobField = key;
+    input.required = Boolean(required);
     let value = key === "features_act" ? row.active_features ?? row.features_act : row[key];
     const unlimited = timed && property.properties?.infinite ? el("input") : null;
     if (timed) {
@@ -1612,10 +1987,10 @@ function setRecordEditor(op, row, node) {
     }
     changes.push((patch) => {
       if (unlimited?.checked) {
-        if (!wasUnlimited) patch[key] = { infinite: true };
+        if (required || !wasUnlimited) patch[key] = { infinite: true };
         return;
       }
-      if (input.value === original && !wasUnlimited) return;
+      if (!required && input.value === original && !wasUnlimited) return;
       if (!timed) {
         patch[key] = strings ? input.value.split(",").map(v => v.trim()).filter(Boolean) : input.value;
         return;
@@ -1627,24 +2002,13 @@ function setRecordEditor(op, row, node) {
         : input.valueAsNumber;
     });
   }
-  const more = el("details"),
-    extra = el("div");
-  more.append(el("summary", t("Advanced")), extra);
-  if (Object.keys(remaining).length) root.append(more);
-  let readExtra;
-  more.ontoggle = () => {
-    if (more.open && !readExtra)
-      readExtra = bodyEditor(
-        extra,
-        { type: "object", properties: remaining },
-        resolve,
-        t,
-        undefined,
-        true,
-      );
-  };
+  const required = (schema.required || []).filter(key => remaining[key]);
+  const extra = el("div");
+  root.append(extra);
+  const readExtra = bodyEditor(extra, { type: "object", properties: remaining, required }, resolve, t,
+    Object.fromEntries(required.filter(key => row[key] != null).map(key => [key, row[key]])));
   readBody = () => {
-    const patch = readExtra ? readExtra() : {};
+    const patch = readExtra();
     changes.forEach((add) => add(patch));
     if (!Object.keys(patch).length) throw Error(t("No changes to save"));
     return patch;
@@ -1679,8 +2043,13 @@ function choose(o, record) {
   const advanced = el("details", null, "advanced");
   const extraParams = el("div", null, "schema-fields");
   advanced.append(el("summary", t("Advanced")), extraParams);
+  const resource = resourcePath(o);
+  if (resource === "slurmdb/association")
+    params.append(el("p", t("Use account, cluster and user together to narrow the match. Add a partition if needed."), "hint"));
   for (const param of list) {
-    const p = { ...param, schema: resolve(param.schema) };
+    const p = { ...param, required: param.in === "path" || param.required, schema: resolve(param.schema) };
+    if (resource === "slurm/job/{job_id}/requeue" && ["Incomplete", "Hold", "SpecialExit"].includes(p.name))
+      p.schema = { type: "boolean" };
     const label = el("label", fieldLabel(p.name) + (p.required ? " *" : ""));
     const input = el(
       p.schema?.enum || p.schema?.type === "boolean" ? "select" : "input",
@@ -1692,13 +2061,26 @@ function choose(o, record) {
       input.type = "number";
       input.step = p.schema.type === "integer" ? "1" : "any";
     }
+    if (deepTranslation) label.title = p.name;
     input.dataset.key = p.name;
     input.dataset.location = p.in;
     input.required = Boolean(p.required);
+    if (input.required && input.type === "text") input.pattern = ".*\\S.*";
     input.placeholder = p.description || p.schema?.type || "";
     label.append(input);
+    if (p.in === "path" && p.name === "job_id" && current === "jobs" && describe(o).confirm &&
+        connection.access.role === "Standard user") {
+      label.append(el("span", t("Enter the ID of your own job."), "hint"));
+      input.addEventListener("input", () => {
+        const job = data.find(row => String(row.job_id) === input.value);
+        input.setCustomValidity(job && !canManageJob(job) ? t("Enter the ID of your own job.") : "");
+      });
+    }
     const common =
       p.required ||
+      (["slurmdb/association", "slurmdb/associations"].includes(resource) && p.name === "id") ||
+      (resource === "slurmdb/instance" && ["instance_id", "node_list"].includes(p.name)) ||
+      resource.endsWith("/requeue") ||
       p.in === "path" ||
       [
         "account",
@@ -1715,6 +2097,7 @@ function choose(o, record) {
     (common || list.length <= 2 ? params : extraParams).append(label);
   }
   if (extraParams.childElementCount) params.append(advanced);
+  $("#bodyFields").replaceChildren();
   $("#bodyBlock").hidden = !o.op.requestBody;
   if (o.op.requestBody) {
     const editPath = o.path.match(/^\/slurm\/v[\d.]+\/(job|node)\/\{(job_id|node_name)\}\/?$/);
@@ -1729,16 +2112,21 @@ function choose(o, record) {
       } else {
         const list = el("datalist");
         list.id = "editRecordChoices";
-        for (const row of data) list.append(new Option(row.name, String(row[key])));
+        const editable = node ? data : data.filter(canManageJob);
+        for (const row of editable) list.append(new Option(row.name, String(row[key])));
         target.setAttribute("list", list.id);
         params.append(list);
-        target.oninput = () => load(data.find(row => String(row[key]) === target.value));
+        target.oninput = () => load(editable.find(row => String(row[key]) === target.value));
       }
       load(record);
       $("#runOperation").textContent = t("Save changes");
     } else setBody(o);
   }
 }
+$("#request").addEventListener("invalid", event => {
+  for (let node = event.target.closest("details"); node; node = node.parentElement.closest("details"))
+    node.open = true;
+}, true);
 $("#request").onsubmit = (e) => {
   e.preventDefault();
   const o = selected;
@@ -1757,17 +2145,11 @@ $("#request").onsubmit = (e) => {
           );
         } else query.append(input.dataset.key, input.value);
       }
-    if (!$("#bodyBlock").hidden) {
-      body = readBody();
-      if (
-        !o.op.requestBody?.required &&
-        body &&
-        typeof body === "object" &&
-        !Object.keys(body).length
-      )
-        body = undefined;
-    }
-    if (o.op.requestBody?.required && body === undefined)
+    if (!$("#bodyBlock").hidden) body = readBody();
+    validateRequest(o, query, body, reservationNames);
+    if (!resolve(o.op.requestBody).required && body && typeof body === "object" && !Object.keys(body).length)
+      body = undefined;
+    if (resolve(o.op.requestBody).required && body === undefined)
       throw Error(t("Enter a request body"));
   } catch (err) {
     taskFeedback(err.message, "error");
@@ -1778,7 +2160,7 @@ $("#request").onsubmit = (e) => {
     $("#request button.primary").disabled = true;
     message("");
     try {
-      const result = await call(path, o.method, body);
+      const result = describe(o).confirm ? await call(path, o.method, body) : await read(path);
       if (selected === o) {
         taskFeedback(t("Operation completed"), "success");
         showResult($("#resultView"), result);
@@ -1797,10 +2179,9 @@ $("#request").onsubmit = (e) => {
     confirmAction(
       t(describe(o).title),
       [
-        $("#address").textContent,
         ...Array.from($("#params").querySelectorAll("[data-key]"))
           .filter((i) => i.value)
-          .map((i) => i.dataset.key + " = " + i.value),
+          .map((i) => apiField(i.dataset.key) + " = " + i.value),
         ...summarize(body),
       ].join("\n"),
       undefined,
@@ -1811,7 +2192,7 @@ function summarize(value, prefix = "") {
   if (value === undefined) return [];
   if (value !== null && typeof value === "object")
     return Object.entries(value).flatMap(([k, v]) =>
-      summarize(v, prefix ? prefix + "." + k : k),
+      summarize(v, prefix ? prefix + "." + apiField(k) : apiField(k)),
     );
   return [prefix + " = " + String(value)];
 }
@@ -1838,8 +2219,13 @@ function showRecords(parent, key, rows, display) {
   const search=el("input"), filters=el("div",null,"record-filters");
   search.type="search"; search.placeholder=t("Search this list"); search.value=view.search;
   search.setAttribute("aria-label",t("Filter list"));
-  const options = el("details", null, "column-options");
-  tools.append(search, filters, options);
+  const options = el("div");
+  const searchBox = el("label", null, "searchbox");
+  searchBox.append(uiIcon("search"), search);
+  enhanceInput(search);
+  const controls = el("div", null, "list-tools");
+  controls.append(filters, options);
+  tools.append(searchBox, controls, el("div", null, "filter-chips"));
   const filterKeys = ({
     jobs:["account","partition"], reservations:["partition"], licenses:["LicenseName"],
     qos:["name"], clusters:["name"], wckeys:["cluster","user"], instances:["cluster","instance_type"], TRES:["type"],
@@ -1860,6 +2246,7 @@ function showRecords(parent, key, rows, display) {
       fields.some(([k])=>String(valueOf(r,k)??"").toLowerCase().includes(query)));
     if(!visible.length) {
       const empty=body.insertRow().insertCell(); empty.colSpan=keys.length+1;
+      empty.className = "empty-list";
       empty.textContent=t("No matching records");
     }
     for(const record of sortList(visible,view,valueOf)) {
@@ -1877,6 +2264,7 @@ function showRecords(parent, key, rows, display) {
         detail = el("tr"),
         cell = el("td");
       cell.colSpan = keys.length + 1;
+      cell.className = "record-detail";
       detail.append(cell);
       detail.hidden = true;
       const toggle = actionButton("View", () => {
@@ -1918,6 +2306,7 @@ function showRecords(parent, key, rows, display) {
   paint();
 }
 function fieldLabel(key) {
+  if (deepTranslation) return apiField(key);
   const names = {
     name: "Name",
     description: "Description",
@@ -1945,12 +2334,13 @@ function fieldLabel(key) {
 }
 function showResult(target, result, recordDetails = false) {
   target.replaceChildren();
-  function display(parent, key, value, depth) {
+  function display(parent, key, value, depth, isField = true) {
+    const fieldName = isField ? apiField(key) : key;
     if (recordDetails && depth === 0 && ["jobs", "nodes", "clusters"].includes(key) && Array.isArray(value)) {
       if (!value.length) parent.append(el("p", t("No records returned")));
       for (const item of value) {
         const label = key === "jobs" ? t("Job ID") + " " + item.job_id : t(key === "clusters" ? "Cluster" : "Node") + " " + item.name;
-        display(parent, label, item, 0);
+        display(parent, label, item, 0, false);
       }
       return;
     }
@@ -1965,15 +2355,17 @@ function showResult(target, result, recordDetails = false) {
     }
     if (value === null || typeof value !== "object") {
       const row = el("div", null, "detail-field");
-      row.append(el("strong", key), el("span", value ?? "—"));
+      const heading = el("strong", fieldName);
+      if (fieldName !== key) heading.title = key;
+      row.append(heading, el("span", value ?? "—"));
       parent.append(row);
       return;
     }
     const box = el("details"),
       entries = Object.entries(value);
-    box.append(
-      el("summary", key + (Array.isArray(value) ? " · " + entries.length : "")),
-    );
+    const heading = el("summary", fieldName + (Array.isArray(value) ? " · " + entries.length : ""));
+    if (fieldName !== key) heading.title = key;
+    box.append(heading);
     parent.append(box);
     let loaded = false;
     function expand() {
@@ -1987,7 +2379,7 @@ function showResult(target, result, recordDetails = false) {
         const title = Array.isArray(value)
           ? String(v?.name || v?.job_id || v?.account || Number(k) + 1)
           : k;
-        display(box, title, v, depth + 1);
+        display(box, title, v, depth + 1, !Array.isArray(value));
       }
     }
     box.ontoggle = () => {
@@ -2036,6 +2428,7 @@ async function suggest(input, list, key) {
   const [resource, group] = suggestionSources[key];
   const name = key === "job_id" ? key : "name";
   for (const row of data) {
+    if (key === "job_id" && current === "jobs" && selected && describe(selected).confirm && !canManageJob(row)) continue;
     add(row[key]);
     if (current === resource) add(row[name]);
     if (key === "user") add(row.user_name);
@@ -2050,7 +2443,7 @@ async function suggest(input, list, key) {
   if (!entry || Date.now() >= entry.expires) {
     entry = {
       expires: Date.now() + 60000,
-      values: call(op.path, "GET", undefined, target).then(result =>
+      values: read(op.path, target).then(result =>
         (result[resource] || []).map(row => row[name])),
     };
     cache.set(op.path, entry);
@@ -2108,42 +2501,38 @@ const editorObserver = new MutationObserver(records => {
 });
 editorObserver.observe($("#request"), { childList: true, subtree: true });
 
+migrateProfile();
 applyPreferences();
 disconnect();
 const settings = await client.settings();
-if (settings) {
-  forwarding = settings.forwarding === true;
-  const preset = settings.endpoint || "";
-  addEndpointChoice(preset);
-  if (!$("#endpoint").value) $("#endpoint").value = preset;
-}
-
-try {
-  const address = localStorage.getItem(addressKey);
-  if (address) {
-    addEndpointChoice(address);
-    $("#endpoint").value = address;
-    $("#rememberAddress").checked = true;
-  }
-  $("#rememberToken").checked = Boolean(savedCredential());
-  fillMatchingToken();
-} catch {
-  /* A connection can still be made with storage disabled. */
-}
-
+if (settings?.version) $("#panelVersion").textContent = settings.version;
+forwarding = settings?.forwarding === true;
+preset = settings?.endpoint || "";
+let invalidPreset = false;
 if (link.has("endpoint")) {
   try {
-    $("#endpoint").value = normalize(link.get("endpoint"));
-    fillMatchingToken();
+    preset = normalize(link.get("endpoint"));
   } catch {
-    $("#endpoint").value = "";
-    $("#token").value = "";
-    message(t("Invalid endpoint in link"));
+    preset = "";
+    invalidPreset = true;
   }
 }
-
+const savedProfiles = profiles();
+const initialEndpoint = link.has("endpoint") ? preset :
+  savedProfiles.find(profile => profile.rememberAddress)?.endpoint || preset;
+const matching = savedProfiles.filter(profile => profile.endpoint === initialEndpoint);
+loadProfile(matching.length === 1 ? matching[0] : {endpoint: initialEndpoint});
+if (link.has("version")) $("#connectVersion").value = link.get("version");
+updateMode();
+if (invalidPreset) message(t("Invalid endpoint in link"));
 try {
-  await restoreSession();
+  const showSettings = location.hash === "#/settings";
+  const showProfiles = location.hash === "#/profiles";
+  const startHome = location.hash === "#/home" || (!location.hash && !link.has("endpoint") && !link.has("version") && (!requestedPage || requestedPage === "home"));
+  if (location.hash !== "#/home") await restoreSession(readRoute(location.hash, pages));
+  if (showSettings) openSettings(false);
+  else if (showProfiles) openProfiles(false);
+  else if (startHome && !connection && !$("#loginFeedback").textContent) navigate("home", "replace");
 } finally {
   delete document.body.dataset.starting;
 }

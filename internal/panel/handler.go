@@ -19,6 +19,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/SlurmKit/slurm-panel"
 	"github.com/SlurmKit/slurm-panel/packages/ui"
 )
 
@@ -162,7 +163,8 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			replyJSON(w, http.StatusOK, struct {
 				Endpoint   string `json:"endpoint"`
 				Forwarding bool   `json:"forwarding"`
-			}{h.config.Endpoint, true})
+				Version    string `json:"version"`
+			}{Endpoint: h.config.Endpoint, Forwarding: true, Version: slurmpanel.Version()})
 			return
 		}
 		if serveAsset(w, r.URL.Path) {

@@ -1,5 +1,10 @@
 import { t } from "../i18n/index.js";
 
+export function isPermissionDenied(error) {
+  return error.status === 403 || (Array.isArray(error.result?.errors) &&
+    error.result.errors.some(entry => Number(entry?.error_number) === 2002));
+}
+
 export function normalize(input) {
   const url = new URL(input);
   if (
@@ -68,41 +73,55 @@ export function createSlurmClient(hostUrl, fetchRequest = fetch) {
       signal: AbortSignal.timeout(30000),
       body: body === undefined ? undefined : JSON.stringify(body),
     });
-    if ([401, 403].includes(response.status)) {
-      const error = Error(
-        t(response.status === 401 ? "Authentication rejected" : "Insufficient permission") +
-          " (HTTP " +
-          response.status +
-          ")",
-      );
-      error.status = response.status;
-      throw error;
-    }
     const raw = await response.text();
+    const auth = response.status === 401 || response.status === 403;
+    let status = `HTTP ${response.status}`;
+    if (response.status === 401) {
+      status = t("Authentication rejected") + " (HTTP 401) · " + path.split("?")[0] +
+        "\n" + t("Check the token for this connection and try again.");
+    } else if (response.status === 403) {
+      status = t("Insufficient permission") + " (HTTP 403)";
+    }
     let result;
     try {
       result = raw ? JSON.parse(raw) : {};
     } catch {
-      throw Error(
-        "HTTP " + response.status + t(" · Expected JSON. Check the API endpoint."),
-      );
+      const error = Error(auth ? status : status + t(" · Expected JSON. Check the API endpoint.") +
+        (response.ok ? "" : "\n" + raw));
+      error.status = response.status;
+      throw error;
     }
     if (!response.ok || result.errors?.length) {
-      const error = Error(
-        "HTTP " +
-          response.status +
-          " · " +
-          (result.errors
-            ?.map((e) => e.description || e.error || JSON.stringify(e))
-            .join(" / ") ||
-            result.error ||
-            response.statusText),
-      );
+      const details = (Array.isArray(result.errors) ? result.errors : []).map(entry => {
+        if (typeof entry === "string") return entry;
+        const parts = [entry?.source, entry?.error_number, entry?.error, entry?.description]
+          .filter(value => value != null && value !== "");
+        return [...new Set(parts)].join(" · ") || JSON.stringify(entry);
+      });
+      if (result.error) details.push(result.error);
+      const error = Error([status, ...details].join("\n") +
+        (!details.length && !auth ? " · " + response.statusText : ""));
+      error.status = response.status;
       error.result = result;
+      if (isPermissionDenied(error)) {
+        const detail = response.status === 403 ? status : t("Insufficient permission") + ` (HTTP ${response.status})`;
+        error.message = [detail, t("Switch to a connection with access to this operation."), ...details].join("\n");
+      }
       throw error;
     }
     return result;
   }
 
-  return { settings, connect, request };
+  // Only explicit reads are retryable. Slurm also uses GET for requeue and reconfigure.
+  async function read(target, path) {
+    try {
+      return await request(target, path);
+    } catch (error) {
+      if (error.status !== 401 || !target.token) throw error;
+      await new Promise(resolve => setTimeout(resolve, 350));
+      return request(target, path);
+    }
+  }
+
+  return { settings, connect, request, read };
 }

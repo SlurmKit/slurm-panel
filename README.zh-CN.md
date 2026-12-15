@@ -6,7 +6,9 @@ Slurm Panel 是 [Slurm Workload Manager](https://slurm.schedmd.com/) 的桌面�
 
 [快速开始](#快速开始) · [文档](#文档) · [发布记录](https://github.com/SlurmKit/slurm-panel/releases) · [English](README.md)
 
-![Slurm Panel 作业队列，展示演示集群中正在运行和排队的作业](docs/images/job-queue.png)
+| 浅色主题 | 深色主题 |
+| :---: | :---: |
+| [![Slurm Panel 首页，浅色主题](docs/images/home-zh-CN-light.png)](docs/images/home-zh-CN-light.png) | [![Slurm Panel 首页，深色主题](docs/images/home-zh-CN-dark.png)](docs/images/home-zh-CN-dark.png) |
 
 ## 快速开始
 
@@ -24,7 +26,7 @@ docker compose up -d
 
 ### 桌面版
 
-Wails 桌面应用支持 Windows、macOS 和 Linux。当前可从源码构建 v0.2.0 桌面安装包。[桌面指南](docs/zh-CN/desktop.md)列出了支持的处理器架构和系统 WebView 要求。安装 Go 1.26 或更高版本及对应的 WebView 后，在仓库根目录运行以下命令。
+Wails 桌面应用支持 Windows、macOS 和 Linux。从 [GitHub Releases](https://github.com/SlurmKit/slurm-panel/releases/latest) 下载对应平台的安装包。[桌面指南](docs/zh-CN/desktop.md)列出了支持的处理器架构和系统 WebView 要求。安装 Go 1.26 或更高版本及对应的 WebView 后，在仓库根目录运行以下命令。
 
 ```sh
 go run -tags purego ./apps/desktop
@@ -41,7 +43,7 @@ go run -tags purego ./apps/desktop
 - **记账与策略** · 浏览账户和用户，调整关联限额，查看 QoS、预留、许可证和公平共享份额。
 - **集群运维** · 检查控制器和记账服务，查看统计和配置，并在权限允许时重载控制器。
 
-界面默认使用英文，可在侧栏切换到「简体中文」。
+界面默认使用英文，可在「设置」中切换到「简体中文」，并选择浅色、深色或跟随系统。
 
 ## 文档
 

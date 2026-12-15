@@ -1,6 +1,8 @@
 *
 !go.mod
 !go.sum
+!version.go
+!VERSION
 !LICENSE
 !NOTICE
 !apps/

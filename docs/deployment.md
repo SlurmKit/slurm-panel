@@ -27,12 +27,12 @@ PANEL_IMAGE=slurm-panel:local docker compose up -d
 
 ## Portainer
 
-Create a stack under **Stacks**, or update an existing stack in the **Editor**. This example pins the [v0.1.4](https://github.com/SlurmKit/slurm-panel/releases/tag/v0.1.4) Linux/amd64 image and publishes port 8765 on the host.
+Create a stack under **Stacks**, or update an existing stack in the **Editor**. This example uses the [v0.2.0](https://github.com/SlurmKit/slurm-panel/releases/tag/v0.2.0) Linux/amd64 image and publishes port 8765 on the host.
 
 ```yaml
 services:
   slurm-panel:
-    image: ghcr.io/slurmkit/slurm-panel:0.1.4@sha256:3a2c3c68cb85b1337578659189049d9fca5cb3e5b36945dce1b2dd0abae2763d
+    image: ghcr.io/slurmkit/slurm-panel:0.2.0
     platform: linux/amd64
     ports:
       - "8765:8765"
@@ -41,16 +41,16 @@ services:
 
 Open the panel at the server's IP address or domain name and enter a Slurm endpoint reachable from the container. If your v0.1.3 stack used `--public-origin` to enable remote access, that workaround is optional after upgrading. Keep the option when you want to pin the panel URL.
 
-For the existing Harbor mirror, replace `ghcr.io/` with `harbor.visodom.com/ghcr/` and keep the tag and digest shown above.
+For the existing Harbor mirror, replace `ghcr.io/` with `harbor.visodom.com/ghcr/` and keep the same tag. To pin the image by digest, use the full image reference from the release notes.
 
 ## Offline installation
 
-Download the image archive and matching `.sha256` file from the same [GitHub release](https://github.com/SlurmKit/slurm-panel/releases). Place both in one directory. The following commands use v0.1.4.
+Download the image archive and matching `.sha256` file from the same [GitHub release](https://github.com/SlurmKit/slurm-panel/releases). Place both in one directory. The following commands use v0.2.0.
 
 ```bash
-sha256sum -c slurm-panel-v0.1.4-linux-amd64.tar.gz.sha256
-docker load -i slurm-panel-v0.1.4-linux-amd64.tar.gz
-docker run --rm -p 127.0.0.1:8765:8765 ghcr.io/slurmkit/slurm-panel:0.1.4
+sha256sum -c slurm-panel-v0.2.0-linux-amd64.tar.gz.sha256
+docker load -i slurm-panel-v0.2.0-linux-amd64.tar.gz
+docker run --rm -p 127.0.0.1:8765:8765 ghcr.io/slurmkit/slurm-panel:0.2.0
 ```
 
 ## Static hosting and embedding

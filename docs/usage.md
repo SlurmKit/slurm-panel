@@ -2,25 +2,41 @@
 
 [简体中文](zh-CN/usage.md)
 
+## Home
+
+On **Home**, choose **Connect to cluster** to get started. After connecting, select a summary card to open the queue, nodes, or partitions. **Refresh** updates the counts. Quick actions depend on the operations available to your identity.
+
+Select the gear in the lower-left corner to open Settings (`#/settings`) and change the theme and language. The panel remembers both on this device.
+
+Enable **Deep translation** to display Slurm API field names in the interface language. Hover over a translated field to see its original key. This option is off by default and uses a local dictionary.
+
 ## Connections and credentials
 
 Enter a full Slurm REST URL, including any gateway path prefix. The connection form can copy a command to create a Slurm JWT. The default token lifetime is 24 hours. Selecting **Long-term (no expiry)** copies `scontrol token lifespan=infinite`.
 
 The panel checks the JWT format and time claims, then uses read-only cluster operations to verify access. If the endpoint only exposes anonymously readable operations, the panel reports that it could not verify the token.
 
-The active browser tab keeps its endpoint, JWT, API version, and current page in session storage. Reloading revalidates the token before restoring the session. A new connection replaces the active one after verification. Use **Disconnect** to clear the current session.
+The connection test shows the username and role when available. The panel checks access again on each login. Standard users can submit jobs and see edit and cancel actions on their own job rows. The panel hides administrative controls and unavailable accounting queries. Slurm authorizes each request.
 
-The connection form can separately remember the address and the token in local browser storage after a successful login. Clearing a checkbox removes the corresponding saved data. When only a token is saved, the panel retains its associated address for matching but uses the launch preset or manually entered address in the form.
+Select the profile icon in the lower-left corner to open **Connections** (`#/profiles`). Hover over the icon or focus it with the keyboard to see the current identity and cluster. The first visit opens the connection form. Saved connections appear grouped by cluster.
+
+Choose **Add connection** to use another identity on the same cluster or a different endpoint. Enable **Remember endpoint** or **Remember token** to save the connection locally after verification. Choose **Switch user** to reconnect. If you saved only the endpoint, enter the token when prompted.
+
+Use the shield icon to check permissions and the pencil to edit a connection. **Forget** removes the saved record from this device. **Disconnect** ends the active session.
+
+Workspace links use `#/clusters/<cluster-id>/keys/<key-id>/<page>`. The IDs are random and local to the browser profile. A bookmarked link can reopen a saved connection after verification. An address-only record requires you to enter a token. The URL never includes the JWT.
+
+Drag the sidebar divider to resize it. Double-click to reset. With the divider focused, use the arrow keys to resize or Enter to reset.
 
 ## API versions
 
-The panel discovers supported versions through `/openapi/v3`. Select **Detect** to check the versions and token expiry before connecting. In automatic mode, resource pages use the newest available version for each operation. To pin a version, open **Advanced options** and enter a value such as `v0.0.44` or `0.0.44`. The panel lists the advertised versions if the requested version is unavailable.
+The panel discovers supported versions through `/openapi/v3`. Select **Test connection** to check the versions and token expiry before connecting. In automatic mode, resource pages use the newest available version for each operation. To pin a version, open **Advanced options** and enter a value such as `v0.0.44` or `0.0.44`. The panel lists the advertised versions if the requested version is unavailable.
 
 Navigation and form fields reflect the operations and schemas exposed by the controller and accounting services. The MaxJobs shortcut appears when the API advertises a writable field for that limit.
 
 ## Resource operations
 
-- In **Job queue**, select **Submit job** to provide a script, job name, and options such as the partition. For an existing job, the editor loads the supported values and sends only the changes.
+- In **Job queue**, select **Submit job** and enter a batch script. For each job component, set `current_working_directory` to a directory accessible on the compute node and supply at least one `environment` entry in `NAME=value` format. For an existing job, the editor loads the supported values and sends only the changes.
 - In **Compute nodes**, select **Drain** and provide a reason. The interface offers the resume action when the node supports it.
 - In **Accounts**, browse the account tree by cluster and parent account, then use an association row to edit its limits. If the association API is unavailable, the panel shows the account list.
 - Before a write operation, review the target cluster and proposed changes in the confirmation dialog. The operation dialog also shows the result or error returned by the cluster.

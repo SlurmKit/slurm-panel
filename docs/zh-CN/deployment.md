@@ -27,12 +27,12 @@ PANEL_IMAGE=slurm-panel:local docker compose up -d
 
 ## Portainer
 
-在 **Stacks** 中新建 Stack，或在现有 Stack 的 **Editor** 中更新 Compose 配置。以下示例使用 [v0.1.4](https://github.com/SlurmKit/slurm-panel/releases/tag/v0.1.4) 的 Linux/amd64 镜像并对外发布 8765 端口。
+在 **Stacks** 中新建 Stack，或在现有 Stack 的 **Editor** 中更新 Compose 配置。以下示例使用 [v0.2.0](https://github.com/SlurmKit/slurm-panel/releases/tag/v0.2.0) 的 Linux/amd64 镜像并对外发布 8765 端口。
 
 ```yaml
 services:
   slurm-panel:
-    image: ghcr.io/slurmkit/slurm-panel:0.1.4@sha256:3a2c3c68cb85b1337578659189049d9fca5cb3e5b36945dce1b2dd0abae2763d
+    image: ghcr.io/slurmkit/slurm-panel:0.2.0
     platform: linux/amd64
     ports:
       - "8765:8765"
@@ -41,16 +41,16 @@ services:
 
 部署后通过服务器 IP 或域名访问面板，并填写容器能够访问的 Slurm REST API 地址。从 v0.1.3 升级时，旧 Stack 中为允许远程访问而设置的 `--public-origin` 可移除。需要固定面板入口时可继续使用该参数。
 
-使用原 Harbor 代理的环境可将镜像路径前缀 `ghcr.io/` 改为 `harbor.visodom.com/ghcr/`，沿用示例中的标签和摘要。
+使用原 Harbor 代理的环境可将镜像路径前缀 `ghcr.io/` 改为 `harbor.visodom.com/ghcr/`，沿用示例中的标签。如需按摘要锁定镜像，请使用发布说明中的完整镜像引用。
 
 ## 离线安装
 
-从相应的 [GitHub Release](https://github.com/SlurmKit/slurm-panel/releases) 下载同一版本的镜像压缩包和 `.sha256` 文件，放在同一目录。以下以 v0.1.4 为例。
+从相应的 [GitHub Release](https://github.com/SlurmKit/slurm-panel/releases) 下载同一版本的镜像压缩包和 `.sha256` 文件，放在同一目录。以下以 v0.2.0 为例。
 
 ```bash
-sha256sum -c slurm-panel-v0.1.4-linux-amd64.tar.gz.sha256
-docker load -i slurm-panel-v0.1.4-linux-amd64.tar.gz
-docker run --rm -p 127.0.0.1:8765:8765 ghcr.io/slurmkit/slurm-panel:0.1.4
+sha256sum -c slurm-panel-v0.2.0-linux-amd64.tar.gz.sha256
+docker load -i slurm-panel-v0.2.0-linux-amd64.tar.gz
+docker run --rm -p 127.0.0.1:8765:8765 ghcr.io/slurmkit/slurm-panel:0.2.0
 ```
 
 ## 静态托管与嵌入

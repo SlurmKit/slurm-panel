@@ -1,4 +1,5 @@
 export const pages = {
+  home: ["Home"],
   jobs: ["Job queue", "JOB QUEUE", "slurm", "jobs"],
   nodes: ["Compute nodes", "COMPUTE NODES", "slurm", "nodes"],
   partitions: ["Partitions", "PARTITIONS", "slurm", "partitions"],

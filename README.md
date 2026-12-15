@@ -6,7 +6,9 @@ A desktop and web dashboard for [Slurm Workload Manager](https://slurm.schedmd.c
 
 [Quickstart](#quickstart) · [Documentation](#documentation) · [Releases](https://github.com/SlurmKit/slurm-panel/releases) · [简体中文](README.zh-CN.md)
 
-![Slurm Panel job queue showing running and pending jobs from a demo cluster](docs/images/job-queue.png)
+| Light theme | Dark theme |
+| :---: | :---: |
+| [![Slurm Panel home in the light theme](docs/images/home-light.png)](docs/images/home-light.png) | [![Slurm Panel home in the dark theme](docs/images/home-dark.png)](docs/images/home-dark.png) |
 
 ## Quickstart
 
@@ -24,7 +26,7 @@ Open <http://127.0.0.1:8765>. To run the current source locally with Go 1.26 or 
 
 ### Desktop
 
-The Wails desktop app supports Windows, macOS, and Linux. Desktop packaging is available from source for v0.2.0. The [desktop guide](docs/desktop.md) lists the supported architectures and system WebView requirements. With Go 1.26 or later and the appropriate system WebView, run this command from the repository root:
+The Wails desktop app supports Windows, macOS, and Linux. Download the package for your platform from [GitHub Releases](https://github.com/SlurmKit/slurm-panel/releases/latest). The [desktop guide](docs/desktop.md) lists the supported architectures and system WebView requirements. With Go 1.26 or later and the appropriate system WebView, run this command from the repository root:
 
 ```sh
 go run -tags purego ./apps/desktop
@@ -41,7 +43,7 @@ Enter your Slurm REST API URL, including any gateway path prefix, and paste your
 - **Accounting and policy** · Browse accounts and users, edit association limits, and inspect QoS, reservations, licenses, and fair share.
 - **Cluster operations** · Check controller and accounting services, inspect statistics and configuration, and reload the controller when permitted.
 
-The dashboard defaults to English. Select **简体中文** in the sidebar to switch languages.
+The dashboard defaults to English. Open **Settings** to switch to **简体中文** or choose a light, dark, or system theme.
 
 ## Documentation
 

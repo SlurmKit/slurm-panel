@@ -1,6 +1,6 @@
 FROM golang:1.26.12-alpine AS build
 WORKDIR /src
-COPY go.mod go.sum ./
+COPY go.mod go.sum version.go VERSION ./
 COPY apps/server/ apps/server/
 COPY internal/ internal/
 COPY packages/ui/ packages/ui/

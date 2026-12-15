@@ -11,6 +11,9 @@
     <p id="startup" role="status" data-text="Opening panel…">Opening panel…</p>
     <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
       <defs>
+        <symbol id="i-home" viewBox="0 0 24 24">
+          <path d="M3 10l9-7 9 7v10h-6v-7H9v7H3z" />
+        </symbol>
         <symbol id="i-layers" viewBox="0 0 24 24">
           <path d="M3 7l9-5 9 5-9 5z M3 12l9 5 9-5 M3 17l9 5 9-5" />
         </symbol>
@@ -38,6 +41,11 @@
             d="M10 14l4-4 M8 16l-1 1a3.5 3.5 0 0 1-5-5l4-4a3.5 3.5 0 0 1 5 0 M16 8l1-1a3.5 3.5 0 0 1 5 5l-4 4a3.5 3.5 0 0 1-5 0"
           />
         </symbol>
+        <symbol id="i-columns" viewBox="0 0 24 24">
+          <rect x="3" y="4" width="18" height="16" rx="2" />
+          <path d="M9 4v16 M15 4v16" />
+        </symbol>
+        <symbol id="i-clear" viewBox="0 0 24 24"><path d="M6 6l12 12 M18 6L6 18" /></symbol>
         <symbol id="i-sliders" viewBox="0 0 24 24">
           <path d="M3 7h7m4 0h7 M3 17h11m4 0h3 M10 4v6 M16 14v6" />
         </symbol>
@@ -74,132 +82,235 @@
         <symbol id="i-remove" viewBox="0 0 24 24"><path d="M3 6h18 M9 6V3h6v3 M6 6l1 15h10l1-15 M10 10v7 M14 10v7" /></symbol>
       </defs>
     </svg>
-    <aside>
-      <button id="resourceMenu" hidden type="button" popovertarget="resourceNav">
-        <svg class="icon" aria-hidden="true"><use href="#i-layers"></use></svg>
-        <span data-text="Resources &amp; operations">Resources &amp; operations</span>
+    <header class="mobile-bar">
+      <button id="openMenu" type="button" aria-expanded="false" aria-controls="sidebar"
+        aria-label="Open menu" data-aria-label="Open menu">
+        <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6h18 M3 12h18 M3 18h18" /></svg>
       </button>
-      <nav aria-label="Main navigation" data-aria-label="Main navigation">
-        <span class="group"><span data-text="Workspace">Workspace</span></span
-        ><button data-page="jobs">
-          <svg class="icon" aria-hidden="true"><use href="#i-jobs"></use></svg
-          ><span data-text="Job queue">Job queue</span></button
-        ><button data-page="nodes">
-          <svg class="icon" aria-hidden="true"><use href="#i-nodes"></use></svg
-          ><span data-text="Compute nodes">Compute nodes</span></button
-        ><button data-page="partitions">
-          <svg class="icon" aria-hidden="true">
-            <use href="#i-partitions"></use></svg
-          ><span data-text="Partitions">Partitions</span></button
-        ><button data-page="accounts">
-          <svg class="icon" aria-hidden="true">
-            <use href="#i-associations"></use></svg
-          ><span data-text="Accounts">Accounts</span></button
-        ><button data-page="history">
-            <svg class="icon" aria-hidden="true"><use href="#i-clock"></use></svg>
-          <span data-text="Job history">Job history</span>
+      Slurm Panel
+    </header>
+    <div id="menuBackdrop" aria-hidden="true"></div>
+    <aside id="sidebar">
+      <div class="mobile-bar">
+        Slurm Panel
+        <button id="closeMenu" type="button" aria-label="Close menu" data-aria-label="Close menu">
+          <svg class="icon" aria-hidden="true"><use href="#i-clear"></use></svg>
         </button>
-        <div class="resource-nav" id="resourceNav" role="group" aria-label="Resources &amp; operations" data-aria-label="Resources &amp; operations">
-          <span class="group" data-text="Resources &amp; operations">Resources &amp; operations</span>
-          <button data-page="reservations">
-            <svg class="icon" aria-hidden="true"><use href="#i-calendar"></use></svg>
-            <span data-text="Reservations">Reservations</span></button
-          ><button data-page="licenses">
-            <svg class="icon" aria-hidden="true"><use href="#i-key"></use></svg>
-            <span data-text="Licenses">Licenses</span></button
-          ><button data-page="shares">
-            <svg class="icon" aria-hidden="true"><use href="#i-shares"></use></svg>
-            <span data-text="Fair share">Fair share</span></button
-          ><button data-page="qos">
-            <svg class="icon" aria-hidden="true"><use href="#i-sliders"></use></svg>
-            <span data-text="Quality of service">Quality of service</span></button
-          ><button data-page="clusters">
-            <svg class="icon" aria-hidden="true"><use href="#i-partitions"></use></svg>
-            <span data-text="Cluster management">Cluster management</span></button
-          ><button data-page="instances">
-            <svg class="icon" aria-hidden="true"><use href="#i-instance"></use></svg>
-            <span data-text="Node instances">Node instances</span></button
-          ><button data-page="tres">
-            <svg class="icon" aria-hidden="true"><use href="#i-resources"></use></svg>
-            <span data-text="Trackable resources">Trackable resources</span></button
-          ><button data-page="wckeys">
-            <svg class="icon" aria-hidden="true"><use href="#i-tag"></use></svg>
-            <span data-text="Workload keys">Workload keys</span></button
-          ><button data-page="controller">
-            <svg class="icon" aria-hidden="true"><use href="#i-controller"></use></svg>
-            <span data-text="Controller">Controller</span></button
-          ><button data-page="database">
-            <svg class="icon" aria-hidden="true"><use href="#i-database"></use></svg>
-            <span data-text="Accounting service">Accounting service</span></button
-          ><button data-page="hostlists">
-            <svg class="icon" aria-hidden="true"><use href="#i-list"></use></svg>
-            <span data-text="Hostlist tools">Hostlist tools</span>
+      </div>
+      <nav aria-label="Main navigation" data-aria-label="Main navigation">
+        <div class="home-nav">
+          <button data-page="home">
+            <svg class="icon" aria-hidden="true"><use href="#i-home"></use></svg>
+            <span data-text="Home">Home</span>
           </button>
         </div>
-      </nav>
-      <button id="connection" aria-controls="connect">
-        <svg class="icon" aria-hidden="true"><use href="#i-link"></use></svg
-        ><span data-text="Connection settings">Connection settings</span>
-      </button>
-      <div class="preferences">
-        <select id="theme" aria-label="Theme" data-aria-label="Theme">
-          <option value="light" data-text="Light">Light</option>
-          <option value="dark" data-text="Dark">Dark</option>
-          <option value="system" data-text="System">System</option></select
-        ><select id="language" aria-label="Language" data-aria-label="Language">
-          <option value="en">English</option>
-          <option value="zh-CN" lang="zh-CN">简体中文</option>
-        </select>
-      </div>
-    </aside>
-    <main>
-      <div class="crumb">
-        <span data-text="Workspace">Workspace</span> <span>›</span>
-        <strong id="crumb"><span data-text="Connection settings">Connection settings</span></strong>
-      </div>
-      <p role="status" id="message" class="feedback"></p>
-      <section id="connect">
-        <div class="connection-heading">
-          <h1 data-text="Connection settings">Connection settings</h1>
-          <div class="connection-actions">
-            <button type="button" id="returnWorkspace" data-text="Back to workspace">Back to workspace</button>
-            <button type="button" id="disconnectCluster" data-text="Disconnect">Disconnect</button>
+        <div class="workspace-nav">
+          <div class="nav-group" role="group" aria-labelledby="workspaceLabel">
+            <span id="workspaceLabel" class="group" data-text="Workspace">Workspace</span>
+            <button data-page="jobs">
+              <svg class="icon" aria-hidden="true"><use href="#i-jobs"></use></svg>
+              <span data-text="Job queue">Job queue</span>
+            </button>
+            <button data-page="nodes">
+              <svg class="icon" aria-hidden="true"><use href="#i-nodes"></use></svg>
+              <span data-text="Compute nodes">Compute nodes</span>
+            </button>
+            <button data-page="partitions">
+              <svg class="icon" aria-hidden="true"><use href="#i-partitions"></use></svg>
+              <span data-text="Partitions">Partitions</span>
+            </button>
+            <button data-page="accounts">
+              <svg class="icon" aria-hidden="true"><use href="#i-associations"></use></svg>
+              <span data-text="Accounts">Accounts</span>
+            </button>
+            <button data-page="history">
+              <svg class="icon" aria-hidden="true"><use href="#i-clock"></use></svg>
+              <span data-text="Job history">Job history</span>
+            </button>
+          </div>
+          <div class="nav-group" role="group" aria-labelledby="managementLabel">
+            <span id="managementLabel" class="group" data-text="Resource management">Resource management</span>
+            <button data-page="reservations">
+              <svg class="icon" aria-hidden="true"><use href="#i-calendar"></use></svg>
+              <span data-text="Reservations">Reservations</span>
+            </button>
+            <button data-page="qos">
+              <svg class="icon" aria-hidden="true"><use href="#i-sliders"></use></svg>
+              <span data-text="Quality of service">Quality of service</span>
+            </button>
+            <button data-page="clusters">
+              <svg class="icon" aria-hidden="true"><use href="#i-partitions"></use></svg>
+              <span data-text="Cluster management">Cluster management</span>
+            </button>
+            <button data-page="tres">
+              <svg class="icon" aria-hidden="true"><use href="#i-resources"></use></svg>
+              <span data-text="Trackable resources">Trackable resources</span>
+            </button>
+            <button data-page="wckeys">
+              <svg class="icon" aria-hidden="true"><use href="#i-tag"></use></svg>
+              <span data-text="Workload keys">Workload keys</span>
+            </button>
+          </div>
+          <div class="nav-group" role="group" aria-labelledby="systemLabel">
+            <span id="systemLabel" class="group" data-text="System &amp; tools">System &amp; tools</span>
+            <button data-page="controller">
+              <svg class="icon" aria-hidden="true"><use href="#i-controller"></use></svg>
+              <span data-text="Controller">Controller</span>
+            </button>
+            <button data-page="database">
+              <svg class="icon" aria-hidden="true"><use href="#i-database"></use></svg>
+              <span data-text="Accounting service">Accounting service</span>
+            </button>
+            <button data-page="hostlists">
+              <svg class="icon" aria-hidden="true"><use href="#i-list"></use></svg>
+              <span data-text="Hostlist tools">Hostlist tools</span>
+            </button>
+          </div>
+          <div class="nav-group" role="group" aria-labelledby="monitoringLabel">
+            <span id="monitoringLabel" class="group" data-text="Resource monitoring">Resource monitoring</span>
+            <button data-page="licenses">
+              <svg class="icon" aria-hidden="true"><use href="#i-key"></use></svg>
+              <span data-text="Licenses">Licenses</span>
+            </button>
+            <button data-page="shares">
+              <svg class="icon" aria-hidden="true"><use href="#i-shares"></use></svg>
+              <span data-text="Fair share">Fair share</span>
+            </button>
+            <button data-page="instances">
+              <svg class="icon" aria-hidden="true"><use href="#i-instance"></use></svg>
+              <span data-text="Node instances">Node instances</span>
+            </button>
           </div>
         </div>
-        <div class="connection-summary" role="status">
-          <span id="status"></span><span id="address"></span>
+      </nav>
+      <div class="sidebar-footer">
+        <button id="connection" aria-controls="connect" aria-label="Connections"
+          data-aria-label="Connections" aria-describedby="connectionTip">
+          <svg class="icon" aria-hidden="true" viewBox="0 0 24 24">
+            <circle cx="12" cy="8" r="4" />
+            <path d="M4 19c0-3.6 4.7-5.4 8-5.4s8 1.8 8 5.4a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z" />
+          </svg>
+          <span id="connectionInitial" aria-hidden="true"></span>
+          <span id="connectionUser"></span>
+        </button>
+        <div id="connectionTip" role="tooltip"></div>
+        <button id="settingsButton" aria-controls="preferences" aria-label="Settings"
+          data-aria-label="Settings" data-title="Settings">
+          <svg class="icon" aria-hidden="true" viewBox="0 0 24 24">
+            <circle cx="12" cy="12" r="3.5" />
+            <path d="M10 2h4l.6 2.6 2.1 1.2 2.6-.8 2 3.5-2 1.9v3.2l2 1.9-2 3.5-2.6-.8-2.1 1.2L14 22h-4l-.6-2.6-2.1-1.2-2.6.8-2-3.5 2-1.9v-3.2l-2-1.9 2-3.5 2.6.8 2.1-1.2z" />
+          </svg>
+        </button>
+      </div>
+      <div id="sidebarHandle" role="separator" tabindex="0" aria-orientation="vertical"
+        aria-controls="sidebar" aria-label="Resize sidebar" data-aria-label="Resize sidebar"></div>
+    </aside>
+    <main>
+      <p role="status" id="message" class="feedback"></p>
+      <section id="preferences" aria-labelledby="preferencesTitle" hidden>
+        <h1 id="preferencesTitle" tabindex="-1" data-text="Settings">Settings</h1>
+        <h2 data-text="Appearance and language">Appearance and language</h2>
+        <div class="preference-list">
+          <label><span data-text="Theme">Theme</span>
+            <select id="theme">
+              <option value="light" data-text="Light">Light</option>
+              <option value="dark" data-text="Dark">Dark</option>
+              <option value="system" data-text="System">System</option>
+            </select>
+          </label>
+          <label><span data-text="Language">Language</span>
+            <select id="language">
+              <option value="en">English</option>
+              <option value="zh-CN" lang="zh-CN">简体中文</option>
+            </select>
+          </label>
+          <label>
+            <span><span id="translationLabel" data-text="Deep translation">Deep translation</span>
+              <small id="translationHint" data-text="Localize Slurm API field names in forms and results.">Localize Slurm API field names in forms and results.</small>
+            </span>
+            <input id="deepTranslation" type="checkbox" role="switch" aria-labelledby="translationLabel" aria-describedby="translationHint">
+          </label>
+        </div>
+        <h2 data-text="About Slurm Panel">About Slurm Panel</h2>
+        <dl class="preference-list panel-info">
+          <div>
+            <dt data-text="Version">Version</dt>
+            <dd id="panelVersion">—</dd>
+          </div>
+          <div>
+            <dt data-text="Git repository">Git repository</dt>
+            <dd>
+              <a href="https://github.com/SlurmKit/slurm-panel" target="_blank" rel="noopener noreferrer">
+                <span>https://github.com/SlurmKit/slurm-panel</span>
+                <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M7 17 18 6M7 6h11v11"/></svg>
+              </a>
+            </dd>
+          </div>
+        </dl>
+      </section>
+      <section id="connect" aria-labelledby="profilesTitle">
+        <div class="connection-heading">
+          <h1 id="profilesTitle" tabindex="-1" data-text="Connections">Connections</h1>
+          <div class="connection-summary" role="status">
+            <span id="status"></span><span id="address"></span>
+          </div>
+        </div>
+        <div id="profilesPage" hidden>
+          <div class="connection-actions">
+            <button type="button" id="disconnectCluster" data-text="Disconnect">Disconnect</button>
+            <button type="button" class="primary" id="addProfile" data-text="Add connection">Add connection</button>
+          </div>
+          <div id="profileGroups"></div>
         </div>
         <form id="login">
+          <div class="credentials">
+          <div class="connection-heading" id="editorHeading" hidden>
+            <h2 id="editorTitle"></h2>
+            <button type="button" id="backToProfiles" data-text="All connections">All connections</button>
+          </div>
+          <div class="credential-field">
+            <label for="profileName" data-text="Connection name (optional)">Connection name (optional)</label>
+            <input id="profileName" maxlength="64" autocomplete="off" data-placeholder="Cluster or role" placeholder="Cluster or role" />
+          </div>
           <div class="credential-field">
             <div class="credential-heading">
               <label for="endpoint" data-text="API endpoint">API endpoint</label>
-              <label class="remember-choice"><input type="checkbox" id="rememberAddress" />
+              <label class="remember-choice"><input type="checkbox" role="switch" id="rememberAddress" />
                 <span data-text="Remember endpoint">Remember endpoint</span></label>
             </div>
-            <input id="endpoint" list="endpointChoices" required type="url" placeholder="https://slurm.example.com" />
+            <div class="credential-input">
+              <svg class="icon" aria-hidden="true"><use href="#i-nodes"></use></svg>
+              <input id="endpoint" list="endpointChoices" required type="url" placeholder="https://slurm.example.com" spellcheck="false" />
+            </div>
             <datalist id="endpointChoices"></datalist>
           </div>
           <div class="credential-field">
             <div class="credential-heading">
               <label for="token" data-text="Access token (JWT)">Access token (JWT)</label>
-              <label class="remember-choice"><input type="checkbox" id="rememberToken" />
-                <span data-text="Remember token for this endpoint">Remember token for this endpoint</span></label>
+              <label class="remember-choice"><input type="checkbox" role="switch" id="rememberToken" />
+                <span data-text="Remember token">Remember token</span></label>
             </div>
-            <input id="token" required type="password" autocomplete="off" placeholder="Slurm JWT" aria-describedby="rememberHint" />
+            <div class="credential-input">
+              <svg class="icon" aria-hidden="true"><use href="#i-key"></use></svg>
+              <input id="token" required type="password" autocomplete="off" placeholder="Slurm JWT" aria-describedby="rememberHint" />
+            </div>
             <p id="loginFeedback" class="feedback" role="alert"></p>
             <p id="rememberHint" class="hint" data-text="Refresh restores this connection. Only remember tokens on your own device.">Refresh restores this connection. Only remember tokens on your own device.</p>
           </div>
           <div class="connect-controls">
-            <div class="version-row">
-              <span data-text="API version">API version</span><strong id="versionMode"></strong>
-              <button type="button" id="detect" data-text="Detect">Detect</button>
-            </div>
+            <button type="button" id="detect" data-text="Test connection">Test connection</button>
             <button class="primary" type="submit"><span data-text="Connect to cluster">Connect to cluster</span></button>
           </div>
           <p id="probeStatus" class="hint" role="status" hidden></p>
-          <div class="command-block">
-            <div class="command-heading">
+          </div>
+          <div class="connection-options">
+          <details class="command-block">
+            <summary>
+              <svg class="icon" aria-hidden="true"><use href="#i-api"></use></svg>
               <span data-text="Generate an access token">Generate an access token</span>
+            </summary>
+            <div class="command-heading">
+              <label for="token-lifespan" data-text="Token lifetime">Token lifetime</label>
               <select id="token-lifespan" aria-label="Token lifetime" data-aria-label="Token lifetime">
                 <option value="86400" selected data-text="24 hours">24 hours</option>
                 <option value="infinite" data-text="Long-term (no expiry)">Long-term (no expiry)</option>
@@ -216,9 +327,13 @@
                 <span data-text="Copy command">Copy command</span>
               </button>
             </div>
-          </div>
-          <details id="advancedConnection" class="advanced">
-            <summary data-text="Advanced options">Advanced options</summary>
+          </details>
+          <details id="advancedConnection">
+            <summary>
+              <svg class="icon" aria-hidden="true"><use href="#i-sliders"></use></svg>
+              <span data-text="Advanced options">Advanced options</span>
+              <span class="version-row"><span data-text="API version">API version</span><span id="versionMode"></span></span>
+            </summary>
             <label for="connectVersion" data-text="Pin API version"
               >Pin API version</label
             >
@@ -231,6 +346,7 @@
               autocomplete="off"
             /><datalist id="versions"><option value="auto"></option></datalist>
           </details>
+          </div>
         </form>
       </section>
       <section id="panel" hidden>
@@ -243,6 +359,7 @@
           </button>
         </div>
 
+        <div id="home" hidden></div>
         <div id="accountTabs" class="resource-tabs" hidden></div>
         <div id="resourceActions" class="resource-tabs"></div>
         <section id="detailLookup" hidden></section>
@@ -250,8 +367,7 @@
         <div id="resourceResult" class="record-view"></div>
         <div id="summaryTable" class="sheet">
           <div class="toolbar">
-            <strong id="listName"></strong><span id="count"></span
-            ><label class="searchbox"
+            <label class="searchbox"
               ><svg class="icon" aria-hidden="true">
                 <use href="#i-search"></use></svg
               ><input
@@ -261,10 +377,12 @@
                 placeholder="Search this list"
                 data-placeholder="Search this list"
             /></label>
-          </div>
-          <div id="queueTools" hidden>
-            <div id="queueFilters"></div>
-            <details id="queueColumns" class="column-options"></details>
+            <span id="count" role="status"></span>
+            <div id="queueTools" class="list-tools" hidden>
+              <div id="queueFilters"></div>
+              <div id="queueColumns"></div>
+            </div>
+            <div class="filter-chips"></div>
           </div>
           <div class="overflow">
             <table>
@@ -275,7 +393,10 @@
         </div>
       </section>
       <section id="detailPage" hidden>
-        <button type="button" id="backToList" data-text="Back to list">Back to list</button>
+        <button type="button" id="backToList">
+          <svg class="icon" aria-hidden="true"><use href="#i-arrow"></use></svg>
+          <span data-text="Back to list">Back to list</span>
+        </button>
         <h1 tabindex="-1" id="detailPageTitle"></h1>
         <div id="detailPageContent"></div>
       </section>
@@ -285,7 +406,12 @@
         <h2 id="opName"></h2>
         <button id="dismissTask" type="button" data-text="Close">Close</button>
       </div>
-      <p id="taskMessage" class="feedback" role="status"></p>
+      <div id="taskFeedback" hidden>
+        <p id="taskMessage" class="feedback" role="status" tabindex="0"></p>
+        <button type="button" id="expandError" aria-controls="taskMessage" aria-expanded="false">
+          <span data-text="Show more">Show more</span><span data-text="Show less">Show less</span>
+        </button>
+      </div>
       <form id="request">
         <div id="taskScroll">
           <div id="params"></div>
