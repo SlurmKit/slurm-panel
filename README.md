@@ -1,54 +1,66 @@
 # Slurm Panel
 
-[简体中文](README.zh-CN.md)
+[![Build](https://github.com/SlurmKit/slurm-panel/actions/workflows/image.yml/badge.svg?branch=main&event=push)](https://github.com/SlurmKit/slurm-panel/actions/workflows/image.yml)
 
-Slurm Panel is a desktop and browser dashboard for [Slurm Workload Manager](https://slurm.schedmd.com/). Connect to an existing cluster through `slurmrestd` to manage jobs, nodes, partitions, and accounting resources. Both versions use the same dashboard, with English by default and Simplified Chinese available from the sidebar.
+A desktop and web dashboard for [Slurm Workload Manager](https://slurm.schedmd.com/). Connect to an existing `slurmrestd` endpoint to manage jobs, nodes, partitions, and accounting resources.
 
-## Get started
+[Quickstart](#quickstart) · [Documentation](#documentation) · [Releases](https://github.com/SlurmKit/slurm-panel/releases) · [简体中文](README.zh-CN.md)
 
-### Desktop app
+![Slurm Panel job queue showing running and pending jobs from a demo cluster](docs/images/job-queue.png)
 
-Run Slurm Panel in a dedicated window on Windows x64, macOS (Apple Silicon or Intel), or Linux (amd64 or arm64). Desktop builds are supported by the current source for v0.2.0. See the [desktop guide](docs/desktop.md) for platform requirements, source builds, and packaging. Published downloads, when available, appear on the [Releases page](https://github.com/SlurmKit/slurm-panel/releases). To try the desktop app from a checkout, install Go 1.26 or later and the system WebView listed in the guide, then run `go run -tags purego ./apps/desktop` from the repository root.
+## Quickstart
 
-### Browser app
+You need a reachable Slurm REST API and a Slurm JWT. The available operations depend on the cluster's OpenAPI schema and your Slurm permissions.
 
-To run the published container image, start Docker and run the following from the repository root. Compose currently defaults to the published `0.1.4` image.
+### Web
 
-```bash
+To run the published container image, run this command from a checkout of the repository:
+
+```sh
 docker compose up -d
 ```
 
-To run the current source instead, install Go 1.26 or later and run:
+Open <http://127.0.0.1:8765>. To run the current source locally with Go 1.26 or later, use `go run ./apps/server`. See the [deployment guide](docs/deployment.md) for source images, Portainer, and reverse proxies.
 
-```bash
-go run ./apps/server
+### Desktop
+
+The Wails desktop app supports Windows, macOS, and Linux. Desktop packaging is available from source for v0.2.0. The [desktop guide](docs/desktop.md) lists the supported architectures and system WebView requirements. With Go 1.26 or later and the appropriate system WebView, run this command from the repository root:
+
+```sh
+go run -tags purego ./apps/desktop
 ```
-
-Open [http://127.0.0.1:8765](http://127.0.0.1:8765) in a modern browser. The [deployment guide](docs/deployment.md) covers building an image from source, Portainer, offline deployment, and reverse proxies.
 
 ### Connect to Slurm
 
-1. Enter the URL of a reachable Slurm REST API, including any gateway path prefix.
-2. Paste your Slurm JWT. The form accepts either the token itself or the full `SLURM_JWT=...` assignment. If your cluster permits user-generated tokens, run `scontrol token lifespan=86400` in your Slurm environment to request a token valid for 24 hours.
-3. Select **Connect to cluster**. Slurm Panel discovers the available API versions and operations from OpenAPI. Your cluster's API and Slurm permissions determine what you can see and change.
+Enter your Slurm REST API URL, including any gateway path prefix, and paste your JWT. If your cluster allows users to issue tokens, run `scontrol token lifespan=86400` in your Slurm environment to request a token valid for 24 hours. The form also accepts a full `SLURM_JWT=...` assignment. Select **Connect to cluster** to discover the available resources and API versions.
 
-## What you can manage
+## Features
 
-- **Jobs and allocations** — submit, edit, cancel, or requeue jobs, request allocations, and review job history.
-- **Nodes and partitions** — inspect nodes, create dynamic nodes, drain or resume nodes, and configure partitions.
-- **Accounts and scheduling policy** — browse account hierarchies, manage users and associations, edit limits, and review QoS, reservations, licenses, and fair share.
-- **Cluster operations** — check controller and accounting service connectivity, inspect configuration and statistics, and reload the controller where permitted.
+- **Jobs** · Submit, edit, cancel, and requeue jobs. Request allocations and inspect job history.
+- **Nodes and partitions** · View node state, create dynamic nodes, drain or resume nodes, and configure partitions.
+- **Accounting and policy** · Browse accounts and users, edit association limits, and inspect QoS, reservations, licenses, and fair share.
+- **Cluster operations** · Check controller and accounting services, inspect statistics and configuration, and reload the controller when permitted.
+
+The dashboard defaults to English. Select **简体中文** in the sidebar to switch languages.
 
 ## Documentation
 
-| Guide | Topics |
+| Guide | Covers |
 | --- | --- |
-| [Desktop](docs/desktop.md) | System WebView requirements, installation, and packaging |
+| [Desktop](docs/desktop.md) | Installation, system WebViews, and packaging |
 | [Deployment](docs/deployment.md) | Containers, offline images, reverse proxies, and embedding |
 | [Usage](docs/usage.md) | Credentials, API versions, resource operations, and link parameters |
 | [Architecture](docs/architecture.md) | Shared dashboard, Go backend, and Wails integration |
 
-The dashboard lives in `packages/ui/`. The browser and desktop entry points are `apps/server/` and `apps/desktop/`, with shared request handling in `internal/panel/`. Report bugs or request features through [GitHub Issues](https://github.com/SlurmKit/slurm-panel/issues).
+## Contributing
+
+The dashboard lives in `packages/ui/`. The web and desktop entry points share request handling in `internal/panel/`. Run the Go tests before opening a pull request:
+
+```sh
+go test ./internal/panel
+```
+
+Report bugs and request features in [GitHub Issues](https://github.com/SlurmKit/slurm-panel/issues). Include your Slurm version, platform, and steps to reproduce the issue. Remove JWTs from logs and examples.
 
 ## License
 
