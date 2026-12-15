@@ -1,14 +1,14 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="en">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Slurm Panel · 集群管理</title>
+    <title>Slurm Panel · Cluster management</title>
     <link rel="stylesheet" href="./style.css" />
     <script type="module" src="./app.js"></script>
   </head>
   <body data-starting>
-    <p id="startup" role="status" data-text="正在打开面板…">正在打开面板…</p>
+    <p id="startup" role="status" data-text="Opening panel…">Opening panel…</p>
     <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
       <defs>
         <symbol id="i-layers" viewBox="0 0 24 24">
@@ -77,93 +77,93 @@
     <aside>
       <button id="resourceMenu" hidden type="button" popovertarget="resourceNav">
         <svg class="icon" aria-hidden="true"><use href="#i-layers"></use></svg>
-        <span data-text="资源与运维">资源与运维</span>
+        <span data-text="Resources &amp; operations">Resources &amp; operations</span>
       </button>
-      <nav aria-label="主导航" data-aria-label="主导航">
-        <span class="group"><span data-text="工作区">工作区</span></span
+      <nav aria-label="Main navigation" data-aria-label="Main navigation">
+        <span class="group"><span data-text="Workspace">Workspace</span></span
         ><button data-page="jobs">
           <svg class="icon" aria-hidden="true"><use href="#i-jobs"></use></svg
-          ><span data-text="作业队列">作业队列</span></button
+          ><span data-text="Job queue">Job queue</span></button
         ><button data-page="nodes">
           <svg class="icon" aria-hidden="true"><use href="#i-nodes"></use></svg
-          ><span data-text="计算节点">计算节点</span></button
+          ><span data-text="Compute nodes">Compute nodes</span></button
         ><button data-page="partitions">
           <svg class="icon" aria-hidden="true">
             <use href="#i-partitions"></use></svg
-          ><span data-text="分区">分区</span></button
+          ><span data-text="Partitions">Partitions</span></button
         ><button data-page="accounts">
           <svg class="icon" aria-hidden="true">
             <use href="#i-associations"></use></svg
-          ><span data-text="账户管理">账户管理</span></button
+          ><span data-text="Accounts">Accounts</span></button
         ><button data-page="history">
             <svg class="icon" aria-hidden="true"><use href="#i-clock"></use></svg>
-          <span data-text="作业历史">作业历史</span>
+          <span data-text="Job history">Job history</span>
         </button>
-        <div class="resource-nav" id="resourceNav" role="group" aria-label="资源与运维" data-aria-label="资源与运维">
-          <span class="group" data-text="资源与运维">资源与运维</span>
+        <div class="resource-nav" id="resourceNav" role="group" aria-label="Resources &amp; operations" data-aria-label="Resources &amp; operations">
+          <span class="group" data-text="Resources &amp; operations">Resources &amp; operations</span>
           <button data-page="reservations">
             <svg class="icon" aria-hidden="true"><use href="#i-calendar"></use></svg>
-            <span data-text="资源预留">资源预留</span></button
+            <span data-text="Reservations">Reservations</span></button
           ><button data-page="licenses">
             <svg class="icon" aria-hidden="true"><use href="#i-key"></use></svg>
-            <span data-text="许可证">许可证</span></button
+            <span data-text="Licenses">Licenses</span></button
           ><button data-page="shares">
             <svg class="icon" aria-hidden="true"><use href="#i-shares"></use></svg>
-            <span data-text="公平共享">公平共享</span></button
+            <span data-text="Fair share">Fair share</span></button
           ><button data-page="qos">
             <svg class="icon" aria-hidden="true"><use href="#i-sliders"></use></svg>
-            <span data-text="服务质量">服务质量</span></button
+            <span data-text="Quality of service">Quality of service</span></button
           ><button data-page="clusters">
             <svg class="icon" aria-hidden="true"><use href="#i-partitions"></use></svg>
-            <span data-text="集群管理">集群管理</span></button
+            <span data-text="Cluster management">Cluster management</span></button
           ><button data-page="instances">
             <svg class="icon" aria-hidden="true"><use href="#i-instance"></use></svg>
-            <span data-text="节点实例">节点实例</span></button
+            <span data-text="Node instances">Node instances</span></button
           ><button data-page="tres">
             <svg class="icon" aria-hidden="true"><use href="#i-resources"></use></svg>
-            <span data-text="可跟踪资源">可跟踪资源</span></button
+            <span data-text="Trackable resources">Trackable resources</span></button
           ><button data-page="wckeys">
             <svg class="icon" aria-hidden="true"><use href="#i-tag"></use></svg>
-            <span data-text="工作负载标识">工作负载标识</span></button
+            <span data-text="Workload keys">Workload keys</span></button
           ><button data-page="controller">
             <svg class="icon" aria-hidden="true"><use href="#i-controller"></use></svg>
-            <span data-text="调度控制器">调度控制器</span></button
+            <span data-text="Controller">Controller</span></button
           ><button data-page="database">
             <svg class="icon" aria-hidden="true"><use href="#i-database"></use></svg>
-            <span data-text="记账服务">记账服务</span></button
+            <span data-text="Accounting service">Accounting service</span></button
           ><button data-page="hostlists">
             <svg class="icon" aria-hidden="true"><use href="#i-list"></use></svg>
-            <span data-text="节点列表工具">节点列表工具</span>
+            <span data-text="Hostlist tools">Hostlist tools</span>
           </button>
         </div>
       </nav>
       <button id="connection" aria-controls="connect">
         <svg class="icon" aria-hidden="true"><use href="#i-link"></use></svg
-        ><span data-text="连接设置">连接设置</span>
+        ><span data-text="Connection settings">Connection settings</span>
       </button>
       <div class="preferences">
-        <select id="theme" aria-label="主题" data-aria-label="主题">
-          <option value="light" data-text="浅色">浅色</option>
-          <option value="dark" data-text="暗色">暗色</option>
-          <option value="system" data-text="跟随系统">跟随系统</option></select
-        ><select id="language" aria-label="界面语言" data-aria-label="界面语言">
-          <option value="zh-CN">简体中文</option>
+        <select id="theme" aria-label="Theme" data-aria-label="Theme">
+          <option value="light" data-text="Light">Light</option>
+          <option value="dark" data-text="Dark">Dark</option>
+          <option value="system" data-text="System">System</option></select
+        ><select id="language" aria-label="Language" data-aria-label="Language">
           <option value="en">English</option>
+          <option value="zh-CN" lang="zh-CN">简体中文</option>
         </select>
       </div>
     </aside>
     <main>
       <div class="crumb">
-        <span data-text="工作区">工作区</span> <span>›</span>
-        <strong id="crumb"><span data-text="连接设置">连接设置</span></strong>
+        <span data-text="Workspace">Workspace</span> <span>›</span>
+        <strong id="crumb"><span data-text="Connection settings">Connection settings</span></strong>
       </div>
       <p role="status" id="message" class="feedback"></p>
       <section id="connect">
         <div class="connection-heading">
-          <h1 data-text="连接设置">连接设置</h1>
+          <h1 data-text="Connection settings">Connection settings</h1>
           <div class="connection-actions">
-            <button type="button" id="returnWorkspace" data-text="返回工作区">返回工作区</button>
-            <button type="button" id="disconnectCluster" data-text="断开连接">断开连接</button>
+            <button type="button" id="returnWorkspace" data-text="Back to workspace">Back to workspace</button>
+            <button type="button" id="disconnectCluster" data-text="Disconnect">Disconnect</button>
           </div>
         </div>
         <div class="connection-summary" role="status">
@@ -172,37 +172,37 @@
         <form id="login">
           <div class="credential-field">
             <div class="credential-heading">
-              <label for="endpoint" data-text="集群地址（API endpoint）">集群地址（API endpoint）</label>
+              <label for="endpoint" data-text="API endpoint">API endpoint</label>
               <label class="remember-choice"><input type="checkbox" id="rememberAddress" />
-                <span data-text="记住集群地址">记住集群地址</span></label>
+                <span data-text="Remember endpoint">Remember endpoint</span></label>
             </div>
             <input id="endpoint" list="endpointChoices" required type="url" placeholder="https://slurm.example.com" />
             <datalist id="endpointChoices"></datalist>
           </div>
           <div class="credential-field">
             <div class="credential-heading">
-              <label for="token" data-text="访问令牌（JWT）">访问令牌（JWT）</label>
+              <label for="token" data-text="Access token (JWT)">Access token (JWT)</label>
               <label class="remember-choice"><input type="checkbox" id="rememberToken" />
-                <span data-text="记住此地址的令牌">记住此地址的令牌</span></label>
+                <span data-text="Remember token for this endpoint">Remember token for this endpoint</span></label>
             </div>
             <input id="token" required type="password" autocomplete="off" placeholder="Slurm JWT" aria-describedby="rememberHint" />
             <p id="loginFeedback" class="feedback" role="alert"></p>
-            <p id="rememberHint" class="hint" data-text="刷新会恢复当前连接。仅在自己的设备上记住令牌。">刷新会恢复当前连接。仅在自己的设备上记住令牌。</p>
+            <p id="rememberHint" class="hint" data-text="Refresh restores this connection. Only remember tokens on your own device.">Refresh restores this connection. Only remember tokens on your own device.</p>
           </div>
           <div class="connect-controls">
             <div class="version-row">
-              <span data-text="API 版本">API 版本</span><strong id="versionMode"></strong>
-              <button type="button" id="detect" data-text="探测">探测</button>
+              <span data-text="API version">API version</span><strong id="versionMode"></strong>
+              <button type="button" id="detect" data-text="Detect">Detect</button>
             </div>
-            <button class="primary" type="submit"><span data-text="连接集群">连接集群</span></button>
+            <button class="primary" type="submit"><span data-text="Connect to cluster">Connect to cluster</span></button>
           </div>
           <p id="probeStatus" class="hint" role="status" hidden></p>
           <div class="command-block">
             <div class="command-heading">
-              <span data-text="生成访问令牌">生成访问令牌</span>
-              <select id="token-lifespan" aria-label="令牌有效期" data-aria-label="令牌有效期">
-                <option value="86400" selected data-text="24 小时">24 小时</option>
-                <option value="infinite" data-text="长期（无限期）">长期（无限期）</option>
+              <span data-text="Generate an access token">Generate an access token</span>
+              <select id="token-lifespan" aria-label="Token lifetime" data-aria-label="Token lifetime">
+                <option value="86400" selected data-text="24 hours">24 hours</option>
+                <option value="infinite" data-text="Long-term (no expiry)">Long-term (no expiry)</option>
               </select>
             </div>
             <div class="command-row">
@@ -213,20 +213,20 @@
                 aria-live="polite"
                 aria-describedby="token-command"
               >
-                <span data-text="复制命令">复制命令</span>
+                <span data-text="Copy command">Copy command</span>
               </button>
             </div>
           </div>
           <details id="advancedConnection" class="advanced">
-            <summary data-text="高级选项">高级选项</summary>
-            <label for="connectVersion" data-text="固定 API 版本"
-              >固定 API 版本</label
+            <summary data-text="Advanced options">Advanced options</summary>
+            <label for="connectVersion" data-text="Pin API version"
+              >Pin API version</label
             >
             <input
               id="connectVersion"
               list="versions"
-              data-placeholder="自动探测"
-              placeholder="自动探测"
+              data-placeholder="Auto-detect"
+              placeholder="Auto-detect"
               pattern="(auto|v?[0-9]+[.][0-9]+[.][0-9]+)"
               autocomplete="off"
             /><datalist id="versions"><option value="auto"></option></datalist>
@@ -239,7 +239,7 @@
           <button id="refresh">
             <svg class="icon" aria-hidden="true">
               <use href="#i-refresh"></use></svg
-            ><span data-text="刷新">刷新</span>
+            ><span data-text="Refresh">Refresh</span>
           </button>
         </div>
 
@@ -256,10 +256,10 @@
                 <use href="#i-search"></use></svg
               ><input
                 id="search"
-                aria-label="筛选列表"
-                data-aria-label="筛选列表"
-                placeholder="搜索当前列表"
-                data-placeholder="搜索当前列表"
+                aria-label="Filter list"
+                data-aria-label="Filter list"
+                placeholder="Search this list"
+                data-placeholder="Search this list"
             /></label>
           </div>
           <div id="queueTools" hidden>
@@ -275,7 +275,7 @@
         </div>
       </section>
       <section id="detailPage" hidden>
-        <button type="button" id="backToList" data-text="返回列表">返回列表</button>
+        <button type="button" id="backToList" data-text="Back to list">Back to list</button>
         <h1 tabindex="-1" id="detailPageTitle"></h1>
         <div id="detailPageContent"></div>
       </section>
@@ -283,7 +283,7 @@
     <dialog id="taskDialog" aria-labelledby="opName">
       <div class="heading">
         <h2 id="opName"></h2>
-        <button id="dismissTask" type="button" data-text="关闭">关闭</button>
+        <button id="dismissTask" type="button" data-text="Close">Close</button>
       </div>
       <p id="taskMessage" class="feedback" role="status"></p>
       <form id="request">
@@ -299,18 +299,18 @@
       <form id="actionForm">
         <h2 id="actionTitle"></h2>
         <p id="detail"></p>
-        <label for="drainReason" id="drainLabel" data-text="下线原因" hidden>下线原因</label>
+        <label for="drainReason" id="drainLabel" data-text="Drain reason" hidden>Drain reason</label>
         <input id="drainReason" type="text" hidden />
         <label id="limitLabel" for="limit"
-          ><span data-text="每用户同时运行作业数"
-            >每用户同时运行作业数</span
+          ><span data-text="Concurrent running jobs per user"
+            >Concurrent running jobs per user</span
           ></label
         ><input id="limit" type="number" min="1" max="2147483647" step="1" />
         <div class="actions">
           <button type="button" id="close">
-            <span data-text="返回">返回</span></button
+            <span data-text="Back">Back</span></button
           ><button class="primary" id="confirm">
-            <span data-text="确认">确认</span>
+            <span data-text="Confirm">Confirm</span>
           </button>
         </div>
       </form>

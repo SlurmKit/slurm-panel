@@ -27,9 +27,10 @@ jobs:
           git merge-base --is-ancestor HEAD origin/main
           echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}:$version" >> "$GITHUB_ENV"
           echo "REV=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
-          node --check app.js
-          node --check form.js
-          python3 -m py_compile server.py
+          find packages/ui -name '*.js' -print0 | while IFS= read -r -d '' file; do
+            node --input-type=module --check < "$file"
+          done
+          python3 -m py_compile server.py apps/server/panel.py
       - name: Build or reuse version
         run: |
           echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
@@ -46,15 +47,17 @@ jobs:
           docker run -d --name panel -p 127.0.0.1:8765:8765 "$IMAGE"
           url=http://127.0.0.1:8765
           curl -fsS --retry 10 --retry-delay 1 --retry-all-errors "$url/" -o page.html
-          cmp page.html index.html
+          cmp page.html packages/ui/index.html
           for origin in http://192.0.2.10:8765 https://panel.example; do
             host=${origin#*://}
-            curl -fsS -H "Host: $host" "$url/" | cmp - index.html
+            curl -fsS -H "Host: $host" "$url/" | cmp - packages/ui/index.html
             curl -fsS -H "Host: $host" -H "Origin: $origin" -H 'X-Panel-Request: 1' \
               -H 'Content-Type: application/json' -d '{"endpoint":"https://example.invalid"}' \
               "$url/connections" | jq -e '.id | length > 0'
           done
-          for file in app.js form.js style.css; do curl -fsS "$url/$file" | cmp - "$file"; done
+          find packages/ui -type f ! -name index.html -print0 | while IFS= read -r -d '' file; do
+            curl -fsS "$url/${file#packages/ui/}" | cmp - "$file"
+          done
           curl -fsS "$url/settings" | jq -e '.forwarding == true'
           curl -fsS -H 'X-Panel-Request: 1' -H 'Content-Type: application/json' \
             -d '{"endpoint":"https://example.invalid"}' "$url/connections" | jq -e '.id | length > 0'

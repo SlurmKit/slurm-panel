@@ -1,6 +1,10 @@
 *
 !server.py
-!app.js
-!form.js
-!index.html
-!style.css
+!LICENSE
+!NOTICE
+!apps/
+!apps/server/
+!apps/server/panel.py
+!packages/
+!packages/ui/
+!packages/ui/**

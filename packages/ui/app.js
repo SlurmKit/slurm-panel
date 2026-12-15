@@ -1,4 +1,10 @@
-import { bodyEditor } from "./form.js";
+import { bodyEditor } from "./components/form.js";
+import { language, setLanguage, t } from "./i18n/index.js";
+import { createSlurmClient, normalize } from "./slurm/client.js";
+import { catalog, resolveSchema } from "./slurm/openapi.js";
+import { describe, pages } from "./slurm/resources.js";
+
+const client = createSlurmClient(location.href);
 const $ = (selector) => document.querySelector(selector);
 const $$ = (selector) => [...document.querySelectorAll(selector)];
 function el(tag, value, className) {
@@ -6,129 +12,6 @@ function el(tag, value, className) {
   if (value != null) node.textContent = value;
   if (className) node.className = className;
   return node;
-}
-const pages = {
-  jobs: ["作业队列", "JOB QUEUE", "slurm", "jobs"],
-  nodes: ["计算节点", "COMPUTE NODES", "slurm", "nodes"],
-  partitions: ["分区", "PARTITIONS", "slurm", "partitions"],
-  accounts: ["账户管理", "", "slurmdb", "accounts"],
-  users: ["用户管理", "", "slurmdb", "users"],
-  associations: ["账户关联", "ACCOUNT LIMITS", "slurmdb", "associations"],
-  reservations: ["资源预留"],
-  licenses: ["许可证"],
-  shares: ["公平共享"],
-  history: ["作业历史"],
-  qos: ["服务质量"],
-  clusters: ["集群管理"],
-  instances: ["节点实例"],
-  tres: ["可跟踪资源"],
-  wckeys: ["工作负载标识"],
-  controller: ["调度控制器"],
-  database: ["记账服务"],
-  hostlists: ["节点列表工具"],
-};
-const resourceActions = {
-  "GET slurm/jobs": ["jobs", "查询作业"],
-  "DELETE slurm/jobs": ["jobs", "批量取消作业"],
-  "GET slurm/job/{}": ["jobs", "查看作业"],
-  "POST slurm/job/{}": ["jobs", "修改作业"],
-  "DELETE slurm/job/{}": ["jobs", "取消指定作业"],
-  "POST slurm/job/submit": ["jobs", "提交作业"],
-  "POST slurm/job/allocate": ["jobs", "申请资源分配"],
-  "GET slurm/jobs/state": ["jobs", "查询作业状态"],
-  "POST slurm/jobs/requeue": ["jobs", "批量重新排队"],
-  "GET slurm/job/{}/requeue": ["jobs", "重新排队"],
-  "GET slurm/resources/{}": ["jobs", "查看作业资源"],
-  "GET slurm/nodes": ["nodes", "查询节点"],
-  "POST slurm/nodes": ["nodes", "批量修改节点"],
-  "GET slurm/node/{}": ["nodes", "查看节点"],
-  "POST slurm/node/{}": ["nodes", "修改节点"],
-  "DELETE slurm/node/{}": ["nodes", "删除节点"],
-  "POST slurm/new/node": ["nodes", "创建动态节点"],
-  "GET slurm/partitions": ["partitions", "查询分区"],
-  "POST slurm/partitions": ["partitions", "保存分区"],
-  "GET slurm/partition/{}": ["partitions", "查看分区"],
-  "DELETE slurm/partition/{}": ["partitions", "删除分区"],
-  "GET slurm/reservations": ["reservations", "查询预留"],
-  "POST slurm/reservations": ["reservations", "批量保存预留"],
-  "POST slurm/reservation": ["reservations", "创建或更新预留"],
-  "GET slurm/reservation/{}": ["reservations", "查看预留"],
-  "DELETE slurm/reservation/{}": ["reservations", "删除预留"],
-  "GET slurm/licenses": ["licenses", "查看许可证"],
-  "GET slurm/shares": ["shares", "查看公平共享份额"],
-  "GET slurm/ping": ["controller", "检查控制器"],
-  "GET slurm/diag": ["controller", "调度统计"],
-  "GET slurm/conf": ["controller", "控制器配置"],
-  "GET slurm/reconfigure": ["controller", "重载控制器配置"],
-  "GET slurmdb/accounts": ["accounts", "查询账户"],
-  "POST slurmdb/accounts": ["accounts", "保存账户"],
-  "GET slurmdb/account/{}": ["accounts", "查看账户"],
-  "DELETE slurmdb/account/{}": ["accounts", "删除账户"],
-  "POST slurmdb/accounts_association": ["accounts", "创建账户及关联"],
-  "GET slurmdb/users": ["users", "查询用户"],
-  "POST slurmdb/users": ["users", "保存用户"],
-  "GET slurmdb/user/{}": ["users", "查看用户"],
-  "DELETE slurmdb/user/{}": ["users", "删除用户"],
-  "POST slurmdb/users_association": ["users", "创建用户及关联"],
-  "GET slurmdb/associations": ["associations", "查询账户关联"],
-  "POST slurmdb/associations": ["associations", "保存账户关联"],
-  "DELETE slurmdb/associations": ["associations", "批量移除关联"],
-  "GET slurmdb/association": ["associations", "查看指定关联"],
-  "DELETE slurmdb/association": ["associations", "移除指定关联"],
-  "GET slurmdb/qos": ["qos", "查询服务质量"],
-  "POST slurmdb/qos": ["qos", "保存服务质量策略"],
-  "GET slurmdb/qos/{}": ["qos", "查看服务质量策略"],
-  "DELETE slurmdb/qos/{}": ["qos", "删除服务质量策略"],
-  "GET slurmdb/clusters": ["clusters", "查询集群"],
-  "POST slurmdb/clusters": ["clusters", "保存集群"],
-  "GET slurmdb/cluster/{}": ["clusters", "查看集群"],
-  "DELETE slurmdb/cluster/{}": ["clusters", "删除集群"],
-  "GET slurmdb/jobs": ["history", "查询历史作业"],
-  "POST slurmdb/jobs": ["history", "批量修改历史记录"],
-  "GET slurmdb/job/{}": ["history", "查看历史作业"],
-  "POST slurmdb/job/{}": ["history", "修改历史作业"],
-  "GET slurmdb/instances": ["instances", "查询节点实例"],
-  "GET slurmdb/instance": ["instances", "查看节点实例"],
-  "GET slurmdb/tres": ["tres", "查询可跟踪资源"],
-  "POST slurmdb/tres": ["tres", "保存可跟踪资源"],
-  "GET slurmdb/wckeys": ["wckeys", "查询工作负载标识"],
-  "POST slurmdb/wckeys": ["wckeys", "保存工作负载标识"],
-  "GET slurmdb/wckey/{}": ["wckeys", "查看工作负载标识"],
-  "DELETE slurmdb/wckey/{}": ["wckeys", "删除工作负载标识"],
-  "GET slurmdb/diag": ["database", "记账服务统计"],
-  "GET slurmdb/ping": ["database", "检查记账服务"],
-  "GET slurmdb/conf": ["database", "守护进程配置"],
-  "GET slurmdb/config": ["database", "读取记账配置"],
-  "POST slurmdb/config": ["database", "应用记账配置"],
-  "POST util/hostnames": ["hostlists", "展开节点列表"],
-  "POST util/hostlist": ["hostlists", "压缩节点列表"],
-};
-function describe(op) {
-  const key =
-    op.method +
-    " " +
-    op.path
-      .replace("/" + op.version + "/", "/")
-      .replace(/^\/|\/$/g, "")
-      .replace(/\{[^}]+\}/g, "{}");
-  const entry = resourceActions[key];
-  if (entry)
-    return {
-      page: entry[0],
-      title: entry[1],
-      confirm: op.method !== "GET" || /reconfigure|requeue/.test(key),
-    };
-  const group = op.path.split("/")[1];
-  return {
-    page:
-      group === "slurmdb"
-        ? "database"
-        : group === "util"
-          ? "hostlists"
-          : "controller",
-    title: op.op.summary || op.op.operationId,
-    confirm: true,
-  };
 }
 function pageOperations(page) {
   const unique = new Map();
@@ -188,321 +71,19 @@ function preference(key, fallback) {
     return fallback;
   }
 }
-let language = preference("language", "zh-CN") === "en" ? "en" : "zh-CN";
-const english = {
-  作业名称: "Job name",
-  "时限（分钟）": "Time limit (minutes)",
-  备注: "Comment",
-  其他作业参数: "Other job settings",
-  没有需要保存的修改: "No changes to save",
-  无限制: "Unlimited",
-  "请填写新的时限（分钟）": "Enter a new time limit in minutes",
-  保存修改: "Save changes",
-  可用特性: "Available features",
-  活动特性: "Active features",
-  节点权重: "Node weight",
-  状态原因: "State reason",
-  "用逗号分隔": "Separate with commas",
-  资源与运维: "Resources & operations",
-  更多筛选条件: "More filters",
-  "浏览器阻止了标签页存储，刷新后需要重新连接。":
-    "Tab storage is unavailable. Reconnect after refreshing.",
-  "刷新会恢复当前连接。仅在自己的设备上记住令牌。":
-    "Refresh restores this connection. Only remember tokens on your own device.",
-  "接口允许匿名读取，无法确认令牌有效性":
-    "The endpoints allow anonymous reads; token validity could not be verified.",
-  探测: "Detect",
-  "固定 API 版本": "Pin API version",
-  高级选项: "Advanced options",
-  "探测中…": "Checking…",
-  令牌格式无效: "Invalid JWT format",
-  "令牌已过期，请生成新令牌后粘贴到这里。": "Token expired. Generate a new token and paste it here.",
-  令牌尚未生效: "Token is not yet valid",
-  服务端拒绝认证: "Authentication rejected",
-  权限不足: "Insufficient permission",
-  "无法连接集群，请检查地址、网络或跨域设置":
-    "Cannot reach the cluster. Check the endpoint, network or CORS settings.",
-  服务端已接受令牌: "Token accepted by server",
-  过期时间: "Expires",
-  没有可用于校验的只读操作: "No read-only operation available for validation",
-  优先级: "Priority",
-  显示列: "Columns",
-  重置筛选: "Reset filters",
-  提交时间: "Submitted",
-  全部: "All",
-  分配节点: "Allocated nodes",
-  数量: "Count",
-  类型: "Type",
-  已用: "Used",
-  可用: "Free",
-  总数: "Total",
-  时间限制: "Time limit",
-  开始时间: "Start time",
-  结束时间: "End time",
-  值类型: "Value type",
-  字段名: "Field name",
-  字段名重复: "Duplicate field name",
-  查询作业: "Search jobs",
-  批量取消作业: "Cancel matching jobs",
-  查看作业: "View job",
-  修改作业: "Update job",
-  取消指定作业: "Cancel job by ID",
-  提交作业: "Submit job",
-  申请资源分配: "Allocate resources",
-  查询作业状态: "Check job states",
-  批量重新排队: "Requeue jobs",
-  重新排队: "Requeue job",
-  查看作业资源: "View allocated resources",
-  维护下线: "Drain",
-  恢复上线: "Resume",
-  下线原因: "Drain reason",
-  当前状态: "Current state",
-  "停止分配新作业，已在运行的作业可继续完成。": "Stop assigning new jobs and let running jobs finish.",
-  "请求恢复调度。节点能否接收作业取决于控制器和节点健康状态。": "Request a return to scheduling. Availability depends on the controller and node health.",
-  "状态更新请求已受理。": "State update request accepted.",
-  "请填写下线原因。": "Enter a drain reason.",
-  高级: "Advanced",
-  选择参数: "Select a parameter",
-  返回工作区: "Back to workspace",
-  断开连接: "Disconnect",
-  清空输入: "Clear input",
-  "正在打开面板…": "Opening panel…",
-  "正在恢复连接…": "Restoring connection…",
-  查询节点: "Search nodes",
-  批量修改节点: "Update nodes",
-  查看节点: "View node",
-  修改节点: "Update node",
-  删除节点: "Delete node",
-  创建动态节点: "Create dynamic node",
-  查询分区: "Search partitions",
-  保存分区: "Save partitions",
-  查看分区: "View partition",
-  删除分区: "Delete partition",
-  查询预留: "Search reservations",
-  批量保存预留: "Save reservations",
-  创建或更新预留: "Create or update reservation",
-  查看预留: "View reservation",
-  删除预留: "Delete reservation",
-  查看许可证: "View licenses",
-  查看公平共享份额: "View fair-share allocations",
-  检查控制器: "Check controller",
-  调度统计: "Scheduler statistics",
-  控制器配置: "Controller configuration",
-  重载控制器配置: "Reload controller configuration",
-  查询账户: "Search accounts",
-  保存账户: "Save accounts",
-  查看账户: "View account",
-  删除账户: "Delete account",
-  创建账户及关联: "Create account with associations",
-  查询用户: "Search users",
-  保存用户: "Save users",
-  查看用户: "View user",
-  删除用户: "Delete user",
-  创建用户及关联: "Create user with associations",
-  查询账户关联: "Search associations",
-  保存账户关联: "Save associations",
-  批量移除关联: "Remove matching associations",
-  查看指定关联: "View association",
-  移除指定关联: "Remove association",
-  查询服务质量: "Search QoS policies",
-  保存服务质量策略: "Save QoS policies",
-  查看服务质量策略: "View QoS policy",
-  删除服务质量策略: "Delete QoS policy",
-  查询集群: "Search clusters",
-  保存集群: "Save clusters",
-  查看集群: "View cluster",
-  删除集群: "Delete cluster",
-  查询历史作业: "Search job history",
-  批量修改历史记录: "Update job records",
-  查看历史作业: "View job record",
-  修改历史作业: "Update job record",
-  查询节点实例: "Search node instances",
-  查看节点实例: "View node instance",
-  查询可跟踪资源: "Search trackable resources",
-  保存可跟踪资源: "Save trackable resources",
-  查询工作负载标识: "Search workload keys",
-  保存工作负载标识: "Save workload keys",
-  查看工作负载标识: "View workload key",
-  删除工作负载标识: "Delete workload key",
-  记账服务统计: "Accounting statistics",
-  检查记账服务: "Check accounting service",
-  守护进程配置: "Daemon configuration",
-  读取记账配置: "View accounting configuration",
-  应用记账配置: "Apply accounting configuration",
-  展开节点列表: "Expand hostlist",
-  压缩节点列表: "Compress hostnames",
-  资源预留: "Reservations",
-  许可证: "Licenses",
-  公平共享: "Fair share",
-  作业历史: "Job history",
-  服务质量: "Quality of service",
-  集群管理: "Clusters",
-  节点实例: "Node instances",
-  可跟踪资源: "Trackable resources",
-  工作负载标识: "Workload keys",
-  调度控制器: "Controller",
-  记账服务: "Accounting service",
-  节点列表工具: "Hostlist tools",
-  完成: "Done",
-  操作结果: "Result",
-  关闭: "Close",
-  未返回记录: "No records returned",
-  查看: "View",
-  保存: "Save",
-  操作成功: "Operation completed",
-  作业脚本: "Job script",
-  筛选条件: "Filters",
-  目标与更改: "Target and changes",
-  账户管理: "Accounts",
-  用户管理: "Users",
-  账户关联: "Associations",
-  创建: "Create",
-  编辑: "Edit",
-  删除: "Delete",
-  组织: "Organization",
-  说明: "Description",
-  默认账户: "Default account",
-  权限: "Privileges",
-  成员关联: "Memberships",
-  账户总数: "Total accounts",
-  用户总数: "Total users",
-  作业提交: "Submit job",
-  节点更新: "Update nodes",
-  分区更新: "Update partitions",
-  记录详情: "Record details",
-  作业详情: "Job details",
-  节点详情: "Node details",
-  集群详情: "Cluster details",
-  关联不可用: "Associations unavailable",
-  无集群关联: "No cluster association",
-  成员: "Member",
-  返回列表: "Back to list",
-  自动探测: "Auto-detect",
-  可用版本: "Available versions",
-  字段表单: "Form",
-  添加字段: "Add field",
-  添加项目: "Add item",
-  移除: "Remove",
-  请输入有效数字: "Enter a valid number",
-  结果: "Results",
-  账户及关联: "Create account with associations",
-  添加用户关联: "Add user with associations",
-  更多操作: "More operations",
-  无法解析链接中的地址: "Invalid endpoint in link",
-  修改: "Update",
-  记录: "Records",
-
-  工作区: "Workspace",
-  主导航: "Main navigation",
-  集群管理: "Cluster management",
-  尚未连接集群: "No cluster connected",
-  未连接: "Offline",
-  已连接: "Connected",
-  作业队列: "Job queue",
-  计算节点: "Compute nodes",
-  分区: "Partitions",
-  账户与限额: "Accounts & limits",
-  连接设置: "Connection settings",
-  连接集群: "Connect to cluster",
-  "输入 slurmrestd 的地址与令牌，打开集群工作区。":
-    "Enter your slurmrestd endpoint and token to open the workspace.",
-  "集群地址（API endpoint）": "API endpoint",
-  "访问令牌（JWT）": "Access token (JWT)",
-  记住集群地址: "Remember endpoint",
-  记住此地址的令牌: "Remember token for this endpoint",
-  "勾选后在此浏览器保存。仅在自己的设备上记住令牌。":
-    "Settings are saved in this browser. Only remember tokens on your own device.",
-  复制命令: "Copy command",
-  生成访问令牌: "Generate an access token",
-  令牌有效期: "Token lifetime",
-  "24 小时": "24 hours",
-  "长期（无限期）": "Long-term (no expiry)",
-  刷新: "Refresh",
-  筛选列表: "Filter list",
-  搜索当前列表: "Search this list",
-  筛选接口: "Filter endpoints",
-  "搜索路径、方法或说明": "Search path, method or description",
-  "API 版本": "API version",
-  响应: "Response",
-  每用户同时运行作业数: "Concurrent running jobs per user",
-  返回: "Back",
-  确认: "Confirm",
-  浅色: "Light",
-  暗色: "Dark",
-  跟随系统: "System",
-  界面语言: "Language",
-  主题: "Theme",
-  "请输入不含凭据、查询参数的 HTTP(S) 地址。":
-    "Enter an HTTP(S) URL without credentials or a query string.",
-  "浏览器未允许清除保存的数据。": "The browser could not clear the saved data.",
-  "连接成功，但浏览器未允许保存所选连接信息。":
-    "Connected, but the browser could not save these settings.",
-  "无效的 API 请求": "Invalid API request",
-  " · 响应并非 JSON，请核对 API endpoint。":
-    " · Expected JSON. Check the API endpoint.",
-  已复制: "Copied",
-  请手动复制: "Copy manually",
-  "地址已更改，请输入该集群的令牌。": "The endpoint changed. Enter its token.",
-  "未发现支持的 Slurm OpenAPI 接口。":
-    "No supported Slurm OpenAPI operations found.",
-  "正在读取…": "Loading…",
-  "此 endpoint 未提供该接口。": "This endpoint does not expose this operation.",
-  "返回数据格式不符合接口定义。": "The response does not match the API schema.",
-  "作业 ID": "Job ID",
-  名称: "Name",
-  用户: "User",
-  账户: "Account",
-  状态: "State",
-  等待原因: "Reason",
-  操作: "Actions",
-  节点: "Node",
-  "CPU 核数": "CPUs",
-  "已分配 CPU": "Allocated CPUs",
-  "内存 (MiB)": "Memory (MiB)",
-  节点数: "Nodes",
-  "CPU 总数": "Total CPUs",
-  集群: "Cluster",
-  每用户并发: "Jobs per user",
-  账户级: "Account level",
-  所有分区: "All partitions",
-  未设置: "Unset",
-  作业总数: "Total jobs",
-  节点总数: "Total nodes",
-  分区总数: "Total partitions",
-  关联总数: "Total associations",
-  运行中: "Running",
-  排队中: "Pending",
-  " 条": " records",
-  取消作业: "Cancel job",
-  调整限额: "Edit limit",
-  暂无匹配记录: "No matching records",
-  "服务端未提供此操作。": "This operation is unavailable on the server.",
-  "调整 MaxJobs": "Edit MaxJobs",
-  "作业 ": "Job ",
-  "已核验 MaxJobs = ": "Verified MaxJobs = ",
-  "请求已受理，但回读尚未确认新限额。":
-    "Request accepted. The new limit has not yet been verified.",
-  "取消请求已受理，列表已刷新。": "Cancellation accepted. List refreshed.",
-  无效的路径参数: "Invalid path parameter",
-  请填写请求体: "Enter a request body",
-  "执行 ": "Send ",
-  " 请求": " request",
-};
-function t(text) {
-  return language === "en" ? (english[text] ?? text) : text;
-}
+setLanguage(preference("language", "en"));
 function applyPreferences() {
   document.documentElement.lang = language;
   document.documentElement.dataset.theme = $("#theme").value;
   $("#language").value = language;
-  document.title = "Slurm Panel · " + t("集群管理");
+  document.title = "Slurm Panel · " + t("Cluster management");
   for (const node of $$("[data-text]")) node.textContent = t(node.dataset.text);
   for (const attr of ["aria-label", "placeholder"])
     for (const node of $$("[data-" + attr + "]"))
       node.setAttribute(attr, t(node.getAttribute("data-" + attr)));
-  $("#status").textContent = t(connection ? "已连接" : "未连接");
-  $("#address").textContent = connection?.endpoint || t("尚未连接集群");
-  $("#crumb").textContent = t(current ? pages[current][0] : "连接设置");
+  $("#status").textContent = t(connection ? "Connected" : "Offline");
+  $("#address").textContent = connection?.endpoint || t("No cluster connected");
+  $("#crumb").textContent = t(current ? pages[current][0] : "Connection settings");
   if (current) {
     $("#title").textContent = $("#listName").textContent = t(pages[current][0]);
     if (columns[current]) drawMainTools();
@@ -514,7 +95,7 @@ function applyPreferences() {
       );
   }
   if (!$("#detailPage").hidden) updateDetailTitle(readDetailRoute().id);
-  $("#copy-command").textContent = t("复制命令");
+  $("#copy-command").textContent = t("Copy command");
   updateMode();
 }
 const savedTheme = preference("theme", "light");
@@ -530,22 +111,10 @@ for (const key of ["theme", "language"]) {
       /* Session-only preferences. */
     }
     if (key === "language") {
-      language = value;
+      setLanguage(value);
       applyPreferences();
     } else document.documentElement.dataset.theme = value;
   };
-}
-function normalize(input) {
-  const url = new URL(input);
-  if (
-    !["http:", "https:"].includes(url.protocol) ||
-    url.username ||
-    url.password ||
-    url.search ||
-    url.hash
-  )
-    throw Error(t("请输入不含凭据、查询参数的 HTTP(S) 地址。"));
-  return url.href.replace(/\/+$/, "");
 }
 const link = new URLSearchParams(location.search);
 const requestedPage = Object.hasOwn(pages, link.get("page"))
@@ -603,7 +172,7 @@ for (const [selector, key] of [
       try {
         localStorage.removeItem(key);
       } catch {
-        message(t("浏览器未允许清除保存的数据。"));
+        message(t("The browser could not clear the saved data."));
       }
     }
   };
@@ -661,7 +230,7 @@ async function restoreSession() {
     clearSession();
     return;
   }
-  $("#startup").textContent = t("正在恢复连接…");
+  $("#startup").textContent = t("Restoring connection…");
   $("#endpoint").value = saved.endpoint;
   $("#connectVersion").value = saved.version || "";
   autofilledFor = saved.endpoint;
@@ -677,63 +246,14 @@ function rememberConnection(endpoint, token) {
       localStorage.setItem(credentialKey, JSON.stringify({ endpoint, token }));
     return "";
   } catch {
-    return t("连接成功，但浏览器未允许保存所选连接信息。");
+    return t("Connected, but the browser could not save these settings.");
   }
 }
 
-async function call(path, method = "GET", body, target = connection) {
-  if (!target || !/^\/(?:openapi\/v3$|(?:slurmdb|slurm|util)\/)/.test(path))
-    throw Error(t("无效的 API 请求"));
-  const response = await fetch(target.base + path, {
-    method,
-    credentials: "omit",
-    redirect: "error",
-    cache: "no-store",
-    referrerPolicy: "no-referrer",
-    headers: {
-      Accept: "application/json",
-      ...(target.id ? { "X-Panel-Request": "1", "X-Panel-Connection": target.id } : {}),
-      ...(target.token ? { "X-SLURM-USER-TOKEN": target.token } : {}),
-      ...(body === undefined ? {} : { "Content-Type": "application/json" }),
-    },
-    signal: AbortSignal.timeout(30000),
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  if ([401, 403].includes(response.status)) {
-    const error = Error(
-      t(response.status === 401 ? "服务端拒绝认证" : "权限不足") +
-        " (HTTP " +
-        response.status +
-        ")",
-    );
-    error.status = response.status;
-    throw error;
-  }
-  const raw = await response.text();
-  let result;
-  try {
-    result = raw ? JSON.parse(raw) : {};
-  } catch {
-    throw Error(
-      "HTTP " + response.status + t(" · 响应并非 JSON，请核对 API endpoint。"),
-    );
-  }
-  if (!response.ok || result.errors?.length) {
-    const error = Error(
-      "HTTP " +
-        response.status +
-        " · " +
-        (result.errors
-          ?.map((e) => e.description || e.error || JSON.stringify(e))
-          .join(" / ") ||
-          result.error ||
-          response.statusText),
-    );
-    error.result = result;
-    throw error;
-  }
-  return result;
+function call(path, method = "GET", body, target = connection) {
+  return client.request(target, path, method, body);
 }
+
 function disconnect() {
   seq++;
   connection = null;
@@ -743,11 +263,11 @@ function disconnect() {
   current = null;
   selected = null;
   updateResourceNav();
-  $("#address").textContent = t("尚未连接集群");
+  $("#address").textContent = t("No cluster connected");
   $("#connection").classList.add("active");
-  $("#status").textContent = t("未连接");
+  $("#status").textContent = t("Offline");
   $("#status").className = "";
-  $("#crumb").textContent = t("连接设置");
+  $("#crumb").textContent = t("Connection settings");
   if (!$("#detailPage").hidden) leaveDetailPage();
   $("#connect").hidden = false;
   $("#panel").hidden = true;
@@ -764,61 +284,13 @@ function disconnect() {
   });
   message("");
 }
-function compareVersion(a, b) {
-  const parts = (s) => s.slice(1).split(".").map(Number);
-  const x = parts(a),
-    y = parts(b);
-  for (let i = 0; i < Math.max(x.length, y.length); i++)
-    if (x[i] !== y[i]) return (y[i] || 0) - (x[i] || 0);
-  return 0;
-}
-function catalog(doc) {
-  return Object.entries(doc.paths || {})
-    .flatMap(([path, item]) => {
-      return Object.entries(item).flatMap(([key, op]) => {
-        if (!["get", "post", "put", "patch", "delete"].includes(key)) return [];
-        // Older plugin specs use relative paths and a versioned servers[].url.
-        const servers = op.servers ?? item.servers ?? doc.servers ?? [];
-        const serverPath = servers.length
-          ? new URL(servers[0].url, "http://localhost").pathname
-          : "";
-        const pattern = /^\/(?:slurm|slurmdb|util)\/(v[\d.]+)\//;
-        const route = pattern.test(path)
-          ? path
-          : serverPath.replace(/\/$/, "") + path;
-        const version = route.match(pattern)?.[1];
-        if (!version) return [];
-        const params = new Map();
-        for (const entry of [
-          ...(item.parameters || []),
-          ...(op.parameters || []),
-        ]) {
-          const p = resolve(entry, doc);
-          params.set(p.in + "." + p.name, p);
-        }
-        return [
-          {
-            path: route,
-            method: key.toUpperCase(),
-            version,
-            op,
-            params: [...params.values()],
-          },
-        ];
-      });
-    })
-    .sort(
-      (a, b) =>
-        compareVersion(a.version, b.version) || a.path.localeCompare(b.path),
-    );
-}
 const copyCommand = $("#copy-command");
 let copyFeedbackTimer;
 const lifespanSelect = $("#token-lifespan");
 function updateTokenCommand() {
   $("#token-command").textContent = "scontrol token lifespan=" + lifespanSelect.value;
   clearTimeout(copyFeedbackTimer);
-  copyCommand.textContent = t("复制命令");
+  copyCommand.textContent = t("Copy command");
 }
 lifespanSelect.onchange = updateTokenCommand;
 updateTokenCommand();
@@ -827,17 +299,17 @@ copyCommand.onclick = async () => {
   clearTimeout(copyFeedbackTimer);
   try {
     await navigator.clipboard.writeText(command.textContent);
-    copyCommand.textContent = t("已复制");
+    copyCommand.textContent = t("Copied");
   } catch {
     const range = document.createRange();
     range.selectNodeContents(command);
     const selection = window.getSelection();
     selection.removeAllRanges();
     selection.addRange(range);
-    copyCommand.textContent = t("请手动复制");
+    copyCommand.textContent = t("Copy manually");
   }
   copyFeedbackTimer = setTimeout(() => {
-    copyCommand.textContent = t("复制命令");
+    copyCommand.textContent = t("Copy command");
   }, 2400);
 };
 
@@ -846,17 +318,17 @@ let checkId = 0,
 function updateMode() {
   const version = $("#connectVersion").value.trim();
   $("#versionMode").textContent =
-    version && version !== "auto" ? version : t("自动探测");
+    version && version !== "auto" ? version : t("Auto-detect");
   const line = $("#probeStatus");
   line.hidden = !lastProbe;
   if (lastProbe)
     line.textContent =
-      t("服务端已接受令牌") +
+      t("Token accepted by server") +
       " · " +
       lastProbe.versions.join(", ") +
       (lastProbe.exp
         ? " · " +
-          t("过期时间") +
+          t("Expires") +
           " " +
           new Date(lastProbe.exp * 1000).toLocaleString(language)
         : "");
@@ -904,7 +376,7 @@ function tokenExpiry(token) {
       throw Error();
     return { exp: claims.exp, nbf: claims.nbf };
   } catch {
-    throw Error(t("令牌格式无效"));
+    throw Error(t("Invalid JWT format"));
   }
 }
 async function requiresToken(path, target) {
@@ -930,44 +402,27 @@ async function checkConnection(login, resumePage = null) {
   updateMode();
   clearLoginError();
   let errorField = $("#endpoint");
-  message(t("探测中…"));
+  message(t("Checking…"));
   try {
     const endpoint = normalize($("#endpoint").value.trim());
     errorField = $("#token");
     if (autofilledFor && endpoint !== autofilledFor)
-      throw Error(t("地址已更改，请输入该集群的令牌。"));
+      throw Error(t("The endpoint changed. Enter its token."));
     const token = $("#token")
       .value.trim()
       .replace(/^SLURM_JWT=/, "")
       .trim();
     const { exp, nbf } = tokenExpiry(token),
       now = Date.now() / 1000;
-    if (exp !== undefined && exp <= now) throw Error(t("令牌已过期，请生成新令牌后粘贴到这里。"));
-    if (nbf !== undefined && nbf > now) throw Error(t("令牌尚未生效"));
+    if (exp !== undefined && exp <= now) throw Error(t("Token expired. Generate a new token and paste it here."));
+    if (nbf !== undefined && nbf > now) throw Error(t("Token is not yet valid"));
     errorField = $("#endpoint");
-    const target = {
-      endpoint,
-      token,
-      base: endpoint,
-    };
-    if (forwarding) {
-      const response = await fetch("./connections", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "X-Panel-Request": "1" },
-        body: JSON.stringify({ endpoint }),
-        redirect: "error",
-        signal: AbortSignal.timeout(10000),
-      });
-      const result = await response.json();
-      if (!response.ok || !result.id) throw Error(result.error || response.statusText);
-      target.id = result.id;
-      target.base = new URL("./api", location.href).href;
-    }
+    const target = await client.connect(endpoint, token, forwarding);
     const doc = await call("/openapi/v3", "GET", undefined, target);
     if (id !== checkId) return;
     let ops = catalog(doc);
     const versions = [...new Set(ops.map((o) => o.version))];
-    if (!versions.length) throw Error(t("未发现支持的 Slurm OpenAPI 接口。"));
+    if (!versions.length) throw Error(t("No supported Slurm OpenAPI operations found."));
     $("#versions").replaceChildren(
       ...["auto", ...versions].map((v) => new Option(v, v)),
     );
@@ -978,7 +433,7 @@ async function checkConnection(login, resumePage = null) {
         errorField = $("#connectVersion");
         $("#advancedConnection").open = true;
         throw Error(
-          wanted + " · " + t("可用版本") + ": " + versions.join(", "),
+          wanted + " · " + t("Available versions") + ": " + versions.join(", "),
         );
       }
       ops = ops.filter((o) => o.version === wanted);
@@ -999,7 +454,7 @@ async function checkConnection(login, resumePage = null) {
     ];
     let verified = await requiresToken("/openapi/v3", target);
     if (!ordered.length && !verified)
-      throw Error(t("没有可用于校验的只读操作"));
+      throw Error(t("No read-only operation available for validation"));
     let accepted = !ordered.length && verified;
     const tried = new Set();
     for (const probe of ordered) {
@@ -1019,8 +474,8 @@ async function checkConnection(login, resumePage = null) {
       if (id !== checkId) return;
     }
     if (id !== checkId) return;
-    if (!accepted) throw Error(t("权限不足") + " (HTTP 403)");
-    if (!verified) throw Error(t("接口允许匿名读取，无法确认令牌有效性"));
+    if (!accepted) throw Error(t("Insufficient permission") + " (HTTP 403)");
+    if (!verified) throw Error(t("The endpoints allow anonymous reads; token validity could not be verified."));
     lastProbe = { versions, exp };
     updateMode();
     message("");
@@ -1043,7 +498,7 @@ async function checkConnection(login, resumePage = null) {
     autofilledFor = "";
     $("#token").value = "";
     $("#connect").hidden = true;
-    $("#status").textContent = t("已连接");
+    $("#status").textContent = t("Connected");
     $("#connection").classList.remove("active");
     $("#status").className = "online";
     $("#address").textContent = endpoint;
@@ -1061,7 +516,7 @@ async function checkConnection(login, resumePage = null) {
     restoreDetailPage();
     await loadingPage;
     if (!saveSession())
-      message(t("浏览器阻止了标签页存储，刷新后需要重新连接。"));
+      message(t("Tab storage is unavailable. Reconnect after refreshing."));
     else if (storageMessage) message(storageMessage);
   } catch (e) {
     if (resumePage && id === checkId) {
@@ -1075,7 +530,7 @@ async function checkConnection(login, resumePage = null) {
       message("");
       showLoginError(e.status === 401 ? $("#token") : errorField,
         e instanceof TypeError || e.name === "TimeoutError"
-          ? t("无法连接集群，请检查地址、网络或跨域设置")
+          ? t("Cannot reach the cluster. Check the endpoint, network or CORS settings.")
           : e.message,
       );
     }
@@ -1219,7 +674,7 @@ async function navigate(page) {
     );
     $("#refresh").hidden = !primary;
     if (primary) {
-      message(t("正在读取…"));
+      message(t("Loading…"));
       try {
         const result = await call(primary.path);
         if (request === seq) {
@@ -1235,14 +690,14 @@ async function navigate(page) {
   $("#refresh").hidden = false;
   drawMainTools();
   render();
-  message(t("正在读取…"));
+  message(t("Loading…"));
   try {
     const op = findOp("GET", key + "/", group);
-    if (!op) throw Error(t("此 endpoint 未提供该接口。"));
+    if (!op) throw Error(t("This endpoint does not expose this operation."));
     const result = await call(op.path);
     if (request !== seq) return;
     if (!Array.isArray(result[key]))
-      throw Error(t("返回数据格式不符合接口定义。"));
+      throw Error(t("The response does not match the API schema."));
     data = result[key];
     drawMainTools();
     if (page === "accounts") {
@@ -1257,7 +712,7 @@ async function navigate(page) {
         } catch (error) {
           if (request !== seq) return;
           render();
-          message(t("关联不可用") + " · " + error.message, "error");
+          message(t("Associations unavailable") + " · " + error.message, "error");
           return;
         }
       }
@@ -1277,10 +732,10 @@ $$("nav button").forEach(
 $("#refresh").onclick = () => navigate(current);
 $("#search").oninput = () => render();
 const jobColumns = [
-  ["job_id", "作业 ID"], ["name", "名称"], ["user_name", "用户"], ["account", "账户"],
-  ["partition", "分区"], ["job_state", "状态"], ["priority", "优先级"], ["state_reason", "等待原因"],
-  ["submit_time", "提交时间"], ["start_time", "开始时间"], ["time_limit", "时限（分钟）"],
-  ["cpus", "CPU 核数"], ["node_count", "节点数"], ["nodes", "分配节点"], ["qos", "QoS"],
+  ["job_id", "Job ID"], ["name", "Name"], ["user_name", "User"], ["account", "Account"],
+  ["partition", "Partitions"], ["job_state", "State"], ["priority", "Priority"], ["state_reason", "Reason"],
+  ["submit_time", "Submitted"], ["start_time", "Start time"], ["time_limit", "Time limit (minutes)"],
+  ["cpus", "CPUs"], ["node_count", "Nodes"], ["nodes", "Allocated nodes"], ["qos", "QoS"],
 ];
 const listViews = new Map();
 function listView(id, defaults) {
@@ -1388,18 +843,18 @@ function listHeader(head, fields, view, refresh) {
     if (view.sort === key) th.setAttribute("aria-sort",view.direction === 1 ? "ascending":"descending");
     th.append(button); head.append(th);
   }
-  head.append(el("th",t("操作")));
+  head.append(el("th",t("Actions")));
 }
 function listTools(filters, choices, fields, keys, rows, view, valueOf, refresh, resetSearch) {
   filters.replaceChildren();
-  choices.setAttribute("aria-label", t("显示列"));
-  choices.replaceChildren(el("span", t("显示列"), "column-caption"));
+  choices.setAttribute("aria-label", t("Columns"));
+  choices.replaceChildren(el("span", t("Columns"), "column-caption"));
   const selects = [];
   for (const key of keys) {
     const label = el("label", t(fields.find(([k])=>k===key)[1]));
     const select = el("select");
     select.dataset.filter=key;
-    select.add(new Option(t("全部"),""));
+    select.add(new Option(t("All"),""));
     const values = new Set(rows.flatMap(row=>filterValues(valueOf(row,key))));
     if (view.filters.has(key)) values.add(view.filters.get(key));
     for (const value of [...values].sort()) select.add(new Option(value,value));
@@ -1410,7 +865,7 @@ function listTools(filters, choices, fields, keys, rows, view, valueOf, refresh,
     };
     selects.push(select); label.append(select); filters.append(label);
   }
-  filters.append(actionButton("重置筛选",()=>{
+  filters.append(actionButton("Reset filters",()=>{
     view.filters.clear(); selects.forEach(s=>s.value=""); resetSearch(); refresh();
   }));
   fields.forEach(([key,title],i)=>{
@@ -1439,9 +894,9 @@ const mainFilters = {
   jobs:["job_state","user_name","account","partition"],
 };
 const extraFields = {
-  nodes: [["features","可用特性"],["weight","节点权重"],["reason","状态原因"]],
+  nodes: [["features","Available features"],["weight","Node weight"],["reason","State reason"]],
   partitions: [["qos","QoS"]],
-  associations: [["id","ID"],["priority","优先级"],["qos","QoS"]],
+  associations: [["id","ID"],["priority","Priority"],["qos","QoS"]],
 };
 function mainFields() {
   if (current === "jobs") return jobColumns;
@@ -1459,20 +914,20 @@ function drawMainTools() {
     mainView(),mainValue,render,()=>{$("#search").value="";associationFilter="";});
 }
 const columns = {
-  accounts: ["账户", "组织", "说明", "操作"],
-  users: ["用户", "默认账户", "权限", "操作"],
-  jobs: ["作业 ID", "名称", "用户", "账户", "分区", "状态", "优先级", "等待原因", "操作"],
+  accounts: ["Account", "Organization", "Description", "Actions"],
+  users: ["User", "Default account", "Privileges", "Actions"],
+  jobs: ["Job ID", "Name", "User", "Account", "Partitions", "State", "Priority", "Reason", "Actions"],
   nodes: [
-    "节点",
-    "状态",
-    "CPU 核数",
-    "已分配 CPU",
-    "内存 (MiB)",
-    "分区",
-    "操作",
+    "Node",
+    "State",
+    "CPUs",
+    "Allocated CPUs",
+    "Memory (MiB)",
+    "Partitions",
+    "Actions",
   ],
-  partitions: ["分区", "状态", "节点", "节点数", "CPU 总数", "操作"],
-  associations: ["集群", "账户", "用户", "分区", "操作"],
+  partitions: ["Partitions", "State", "Node", "Nodes", "Total CPUs", "Actions"],
+  associations: ["Cluster", "Account", "User", "Partitions", "Actions"],
 };
 
 function cells(r) {
@@ -1502,8 +957,8 @@ function cells(r) {
   return [
     r.cluster,
     r.account,
-    r.user || t("账户级"),
-    r.partition || t("所有分区"),
+    r.user || t("Account level"),
+    r.partition || t("All partitions"),
   ];
 }
 let associationFilter = "";
@@ -1528,9 +983,9 @@ function addLink(parent, ...args) {
   const b = operationLink(...args);
   if (b) parent.append(b);
 }
-const jobDetail = { resource: "job", parameter: "job_id", title: "作业详情", field: "作业 ID" };
-const nodeDetail = { resource: "node", parameter: "node_name", title: "节点详情", field: "节点" };
-const clusterDetail = { resource: "cluster", parameter: "cluster_name", title: "集群详情", field: "集群" };
+const jobDetail = { resource: "job", parameter: "job_id", title: "Job details", field: "Job ID" };
+const nodeDetail = { resource: "node", parameter: "node_name", title: "Node details", field: "Node" };
+const clusterDetail = { resource: "cluster", parameter: "cluster_name", title: "Cluster details", field: "Cluster" };
 function detailConfig() {
   if (current === "clusters") return clusterDetail;
   return current === "nodes" ? nodeDetail : jobDetail;
@@ -1549,11 +1004,11 @@ function updateDetailTitle(id) {
   $("#detailPageTitle").textContent = title + (detailConfig() === jobDetail ? " #" : " · ") + id;
 }
 async function loadPageDetail(container, op, id, query = "") {
-  const view = el("div", t("正在读取…"), "record-view page-detail");
+  const view = el("div", t("Loading…"), "record-view page-detail");
   view.setAttribute("aria-live", "polite");
   container.replaceChildren(view);
   try {
-    if (!id || [".", ".."].includes(id) || id.includes("/")) throw Error(t("无效的路径参数"));
+    if (!id || [".", ".."].includes(id) || id.includes("/")) throw Error(t("Invalid path parameter"));
     const result = await call(op.path.replace("{" + detailConfig().parameter + "}", encodeURIComponent(id)) + query);
     if (!view.isConnected) return;
     showResult(view, result, true);
@@ -1619,7 +1074,7 @@ function openDetailLookup(op) {
   form.append(label);
   enhanceInput(input);
   const more = el("details");
-  more.append(el("summary", t("更多筛选条件")));
+  more.append(el("summary", t("More filters")));
   for (const p of op.params.map(p => resolve(p)).filter(p => p.in === "query")) {
     const field = el("label", fieldLabel(p.name));
     const control = el(p.schema?.enum ? "select" : "input");
@@ -1632,8 +1087,8 @@ function openDetailLookup(op) {
     more.append(field);
   }
   if (more.childElementCount > 1) form.append(more);
-  const run = el("button", t("查看"), "primary");
-  const close = actionButton("关闭", () => {
+  const run = el("button", t("View"), "primary");
+  const close = actionButton("Close", () => {
     area.hidden = true;
     area.replaceChildren();
     $("#resourceActions [data-detail-lookup]")?.focus();
@@ -1718,7 +1173,7 @@ function rowActions(row, td) {
         : "name";
     const path = group + "/{" + key + "}";
     const params = { [key]: row.name };
-    addLink(td, "记录详情", "GET", "slurmdb", path, params);
+    addLink(td, "Record details", "GET", "slurmdb", path, params);
     const item = account
       ? {
           name: row.name,
@@ -1728,7 +1183,7 @@ function rowActions(row, td) {
       : { name: row.name };
     addLink(
       td,
-      "编辑",
+      "Edit",
       "POST",
       "slurmdb",
       current + "/",
@@ -1737,13 +1192,13 @@ function rowActions(row, td) {
     );
     if (account && availablePage("associations"))
       td.append(
-        actionButton("成员关联", () => {
+        actionButton("Memberships", () => {
           associationFilter = row.name;
           $("#search").value = "";
           navigate("associations");
         }),
       );
-    addLink(td, "删除", "DELETE", "slurmdb", path, params);
+    addLink(td, "Delete", "DELETE", "slurmdb", path, params);
   } else if (current === "associations") {
     const identity = {
       account: row.account,
@@ -1754,7 +1209,7 @@ function rowActions(row, td) {
     };
     addLink(
       td,
-      "编辑",
+      "Edit",
       "POST",
       "slurmdb",
       "associations/",
@@ -1763,14 +1218,14 @@ function rowActions(row, td) {
     );
     const limit = limitSchema(findOp("POST", "associations/", "slurmdb"));
     if (limit.properties?.number || limit.type === "integer")
-      td.append(actionButton("调整限额", () => quickAction(row)));
+      td.append(actionButton("Edit limit", () => quickAction(row)));
   } else if (current === "jobs") {
     const detail = findOp("GET", "job/{job_id}", "slurm");
     if (detail) td.append(recordDetailButton(detail, row.job_id));
     const edit = findOp("POST", "job/{job_id}", "slurm");
-    if (edit) td.append(actionButton("编辑", () => choose(edit, row)));
+    if (edit) td.append(actionButton("Edit", () => choose(edit, row)));
     if (findOp("DELETE", "job/{job_id}", "slurm"))
-      td.append(actionButton("取消作业", () => quickAction(row)));
+      td.append(actionButton("Cancel job", () => quickAction(row)));
   } else {
     const node = current === "nodes";
     const key = node ? "node_name" : "partition_name";
@@ -1779,11 +1234,11 @@ function rowActions(row, td) {
       const detail = findOp("GET", path, "slurm");
       if (detail) td.append(recordDetailButton(detail, row.name));
       nodeMaintenanceActions(row, td, path);
-    } else addLink(td, "记录详情", "GET", "slurm", path, { [key]: row.name });
+    } else addLink(td, "Record details", "GET", "slurm", path, { [key]: row.name });
     if (node) {
       const edit = findOp("POST", path, "slurm");
-      if (edit) td.append(actionButton("编辑", () => choose(edit, row)));
-    } else addLink(td, "编辑", "POST", "slurm", path, { [key]: row.name });
+      if (edit) td.append(actionButton("Edit", () => choose(edit, row)));
+    } else addLink(td, "Edit", "POST", "slurm", path, { [key]: row.name });
   }
 }
 function nodeMaintenanceActions(row, td, path) {
@@ -1800,13 +1255,13 @@ function nodeMaintenanceActions(row, td, path) {
   const command = unavailable ? "RESUME" : "DRAIN";
   const drain = command === "DRAIN";
   if (!choices?.includes(command) || (drain && !fields.reason)) return;
-  const title = drain ? "维护下线" : "恢复上线";
+  const title = drain ? "Drain" : "Resume";
   td.append(actionButton(title, () => {
     const target = connection;
     const detail = [
-      target.endpoint, row.name + " · " + t("当前状态") + " " + state(row.state),
+      target.endpoint, row.name + " · " + t("Current state") + " " + state(row.state),
       row.reason,
-      t(drain ? "停止分配新作业，已在运行的作业可继续完成。" : "请求恢复调度。节点能否接收作业取决于控制器和节点健康状态。"),
+      t(drain ? "Stop assigning new jobs and let running jobs finish." : "Request a return to scheduling. Availability depends on the controller and node health."),
     ].filter(Boolean).join("\n");
     confirmAction(t(title), detail, undefined, async () => {
       const update = { state: array ? [command] : command };
@@ -1815,7 +1270,7 @@ function nodeMaintenanceActions(row, td, path) {
         await call(op.path.replace("{node_name}", encodeURIComponent(row.name)), op.method, update, target);
         if (current === "nodes" && connection === target) {
           await navigate("nodes");
-          if (!$("#message").textContent) message(t("状态更新请求已受理。"));
+          if (!$("#message").textContent) message(t("State update request accepted."));
         }
       } catch (error) {
         message(error.message, "error");
@@ -1898,12 +1353,12 @@ function renderAccountTree(body, query) {
     const subtree = all || matches(item.name);
     for (const child of siblings(item.children)) branch(child, cluster, depth + 1, subtree);
     for (const m of item.members) if ((!org || org===item.record?.organization) && (subtree || matches(m.user) || matches(m.partition)))
-      append(m.user, depth + 1, "", false, [t("成员"), m.partition], null);
+      append(m.user, depth + 1, "", false, [t("Member"), m.partition], null);
   }
   for (const {cluster, roots} of accountGroups) {
     const all = !query || matches(cluster);
     if (!roots.some(item=>visible(item,all))) continue;
-    if (append(cluster || t("无集群关联"), 0, JSON.stringify([cluster]), true, ["", ""], null)) {
+    if (append(cluster || t("No cluster association"), 0, JSON.stringify([cluster]), true, ["", ""], null)) {
       for (const item of siblings(roots)) branch(item, cluster, 1, all);
     }
   }
@@ -1921,20 +1376,20 @@ function render() {
   const stats = [
     [
       {
-        accounts: t("账户总数"),
-        users: t("用户总数"),
-        jobs: t("作业总数"),
-        nodes: t("节点总数"),
-        partitions: t("分区总数"),
-        associations: t("关联总数"),
+        accounts: t("Total accounts"),
+        users: t("Total users"),
+        jobs: t("Total jobs"),
+        nodes: t("Total nodes"),
+        partitions: t("Total partitions"),
+        associations: t("Total associations"),
       }[current],
       data.length,
     ],
   ];
   if (current === "jobs")
     for (const [key, title] of [
-      ["RUNNING", t("运行中")],
-      ["PENDING", t("排队中")],
+      ["RUNNING", t("Running")],
+      ["PENDING", t("Pending")],
     ])
       stats.push([
         title,
@@ -1942,8 +1397,8 @@ function render() {
       ]);
   if (current === "associations")
     stats.push(
-      [t("账户"), new Set(data.map((r) => r.account)).size],
-      [t("用户"), new Set(data.map((r) => r.user).filter(Boolean)).size],
+      [t("Account"), new Set(data.map((r) => r.account)).size],
+      [t("User"), new Set(data.map((r) => r.user).filter(Boolean)).size],
     );
   $("#metrics").replaceChildren(
     ...stats.map(([label, n]) => {
@@ -1953,12 +1408,12 @@ function render() {
       return box;
     }),
   );
-  $("#count").textContent = rows.length + t(" 条");
+  $("#count").textContent = rows.length + t(" records");
   const body = $("#summaryTable tbody");
   body.replaceChildren();
   if (current === "accounts" && accountGroups) {
     renderAccountTree(body, query);
-    $("#count").textContent = body.rows.length + t(" 条");
+    $("#count").textContent = body.rows.length + t(" records");
   } else for (const row of rows) {
     const tr = el("tr");
     const baseCells = cells(row);
@@ -1982,7 +1437,7 @@ function render() {
   }
   if (!body.rows.length) {
     const tr = el("tr"),
-      td = el("td", t("暂无匹配记录"));
+      td = el("td", t("No matching records"));
     td.colSpan = header.cells.length;
     tr.append(td);
     body.append(tr);
@@ -2010,7 +1465,7 @@ $("#actionForm").onsubmit = async (e) => {
   e.preventDefault();
   const reason = $("#drainReason");
   if (reason.required && !reason.value.trim()) {
-    reason.setCustomValidity(t("请填写下线原因。"));
+    reason.setCustomValidity(t("Enter a drain reason."));
     reason.reportValidity();
     return;
   }
@@ -2025,18 +1480,18 @@ function quickAction(r) {
     ? findOp("DELETE", "job/{job_id}", "slurm")
     : findOp("POST", "associations/", "slurmdb");
   if (!op) {
-    message(t("服务端未提供此操作。"));
+    message(t("This operation is unavailable on the server."));
     return;
   }
   confirmAction(
-    cancel ? t("取消作业") : t("调整 MaxJobs"),
+    cancel ? t("Cancel job") : t("Edit MaxJobs"),
     cancel
-      ? t("作业 ") + r.job_id + " · " + r.name
+      ? t("Job ") + r.job_id + " · " + r.name
       : [
           r.cluster,
           r.account,
-          r.user || t("账户级"),
-          r.partition || t("所有分区"),
+          r.user || t("Account level"),
+          r.partition || t("All partitions"),
         ].join(" / "),
     cancel ? undefined : maxJobs(r),
     async (n) => {
@@ -2069,11 +1524,11 @@ function quickAction(r) {
             const fresh = data.find((item) => item.id === r.id);
             message(
               fresh && maxJobs(fresh) === n
-                ? t("已核验 MaxJobs = ") + n
-                : t("请求已受理，但回读尚未确认新限额。"),
+                ? t("Verified MaxJobs = ") + n
+                : t("Request accepted. The new limit has not yet been verified."),
             );
           } else if (!$("#message").textContent)
-            message(t("取消请求已受理，列表已刷新。"));
+            message(t("Cancellation accepted. List refreshed."));
         }
       } catch (e) {
         message(e.message, "error");
@@ -2081,15 +1536,7 @@ function quickAction(r) {
     },
   );
 }
-function resolve(schema, document = spec) {
-  if (!schema?.$ref) return schema || {};
-  return (
-    schema.$ref
-      .slice(2)
-      .split("/")
-      .reduce((obj, k) => obj?.[k], document) || schema
-  );
-}
+const resolve = (schema) => resolveSchema(schema, spec);
 let readBody;
 function setBody(o, value) {
   const schema = resolve(o.op.requestBody).content?.["application/json"]
@@ -2108,15 +1555,15 @@ function setRecordEditor(op, row, node) {
     grid = el("div", null, "job-edit-fields");
   root.replaceChildren(grid);
   const fields = node ? {
-    features: "可用特性", features_act: "活动特性", weight: "节点权重", reason: "状态原因", comment: "备注",
+    features: "Available features", features_act: "Active features", weight: "Node weight", reason: "State reason", comment: "Comment",
   } : {
-    name: "作业名称",
-    partition: "分区",
-    time_limit: "时限（分钟）",
-    priority: "优先级",
-    account: "账户",
+    name: "Job name",
+    partition: "Partitions",
+    time_limit: "Time limit (minutes)",
+    priority: "Priority",
+    account: "Account",
     qos: "QoS",
-    comment: "备注",
+    comment: "Comment",
   };
   const remaining = { ...schema.properties },
     changes = [];
@@ -2140,13 +1587,13 @@ function setRecordEditor(op, row, node) {
       input.min = "0";
       input.step = "1";
       if (value && typeof value === "object") {
-        if (value.infinite) input.placeholder = t("无限制");
+        if (value.infinite) input.placeholder = t("Unlimited");
         value = value.set && !value.infinite ? value.number : "";
       }
     }
     if (strings) {
       value = Array.isArray(value) ? value.join(", ") : value;
-      input.placeholder = t("用逗号分隔");
+      input.placeholder = t("Separate with commas");
     }
     const original = String(value ?? "");
     input.value = original;
@@ -2158,7 +1605,7 @@ function setRecordEditor(op, row, node) {
       unlimited.checked = input.disabled = wasUnlimited;
       unlimited.onchange = () => { input.disabled = unlimited.checked; };
       const option = el("label", null, "job-time-unlimited");
-      option.append(unlimited, document.createTextNode(t("无限制")));
+      option.append(unlimited, document.createTextNode(t("Unlimited")));
       const group = el("div", null, "number-with-limit");
       label.replaceWith(group);
       group.append(label, option);
@@ -2174,7 +1621,7 @@ function setRecordEditor(op, row, node) {
         return;
       }
       if (!input.value || !input.validity.valid)
-        throw Error(t(title) + " · " + t("请输入有效数字"));
+        throw Error(t(title) + " · " + t("Enter a valid number"));
       patch[key] = property.properties?.number
         ? { set: true, number: input.valueAsNumber }
         : input.valueAsNumber;
@@ -2182,7 +1629,7 @@ function setRecordEditor(op, row, node) {
   }
   const more = el("details"),
     extra = el("div");
-  more.append(el("summary", t("高级")), extra);
+  more.append(el("summary", t("Advanced")), extra);
   if (Object.keys(remaining).length) root.append(more);
   let readExtra;
   more.ontoggle = () => {
@@ -2199,7 +1646,7 @@ function setRecordEditor(op, row, node) {
   readBody = () => {
     const patch = readExtra ? readExtra() : {};
     changes.forEach((add) => add(patch));
-    if (!Object.keys(patch).length) throw Error(t("没有需要保存的修改"));
+    if (!Object.keys(patch).length) throw Error(t("No changes to save"));
     return patch;
   };
 }
@@ -2231,7 +1678,7 @@ function choose(o, record) {
       list.push({ name: key[1], in: "path", required: true });
   const advanced = el("details", null, "advanced");
   const extraParams = el("div", null, "schema-fields");
-  advanced.append(el("summary", t("高级")), extraParams);
+  advanced.append(el("summary", t("Advanced")), extraParams);
   for (const param of list) {
     const p = { ...param, schema: resolve(param.schema) };
     const label = el("label", fieldLabel(p.name) + (p.required ? " *" : ""));
@@ -2288,7 +1735,7 @@ function choose(o, record) {
         target.oninput = () => load(data.find(row => String(row[key]) === target.value));
       }
       load(record);
-      $("#runOperation").textContent = t("保存修改");
+      $("#runOperation").textContent = t("Save changes");
     } else setBody(o);
   }
 }
@@ -2303,7 +1750,7 @@ $("#request").onsubmit = (e) => {
       if (input.value) {
         if (input.dataset.location === "path") {
           if ([".", ".."].includes(input.value) || input.value.includes("/"))
-            throw Error(t("无效的路径参数"));
+            throw Error(t("Invalid path parameter"));
           path = path.replace(
             "{" + input.dataset.key + "}",
             encodeURIComponent(input.value),
@@ -2321,7 +1768,7 @@ $("#request").onsubmit = (e) => {
         body = undefined;
     }
     if (o.op.requestBody?.required && body === undefined)
-      throw Error(t("请填写请求体"));
+      throw Error(t("Enter a request body"));
   } catch (err) {
     taskFeedback(err.message, "error");
     return;
@@ -2333,7 +1780,7 @@ $("#request").onsubmit = (e) => {
     try {
       const result = await call(path, o.method, body);
       if (selected === o) {
-        taskFeedback(t("操作成功"), "success");
+        taskFeedback(t("Operation completed"), "success");
         showResult($("#resultView"), result);
         if (describe(o).confirm) $("#taskDialog").dataset.changed = "yes";
       }
@@ -2389,8 +1836,8 @@ function showRecords(parent, key, rows, display) {
     {filters:new Map(),visible:new Set(defaults),search:"",sort:"",direction:1};
   const tools=el("div",null,"record-tools");
   const search=el("input"), filters=el("div",null,"record-filters");
-  search.type="search"; search.placeholder=t("搜索当前列表"); search.value=view.search;
-  search.setAttribute("aria-label",t("筛选列表"));
+  search.type="search"; search.placeholder=t("Search this list"); search.value=view.search;
+  search.setAttribute("aria-label",t("Filter list"));
   const options = el("div", null, "column-options");
   options.setAttribute("role", "group");
   tools.append(search, filters, options);
@@ -2414,7 +1861,7 @@ function showRecords(parent, key, rows, display) {
       fields.some(([k])=>String(valueOf(r,k)??"").toLowerCase().includes(query)));
     if(!visible.length) {
       const empty=body.insertRow().insertCell(); empty.colSpan=keys.length+1;
-      empty.textContent=t("暂无匹配记录");
+      empty.textContent=t("No matching records");
     }
     for(const record of sortList(visible,view,valueOf)) {
       const tr = el("tr");
@@ -2433,10 +1880,10 @@ function showRecords(parent, key, rows, display) {
       cell.colSpan = keys.length + 1;
       detail.append(cell);
       detail.hidden = true;
-      const toggle = actionButton("查看", () => {
+      const toggle = actionButton("View", () => {
         detail.hidden = !detail.hidden;
         if (!detail.hidden && !cell.childElementCount)
-          display(cell, t("记录详情"), record, 0);
+          display(cell, t("Record details"), record, 0);
       });
       const detailId = key === "jobs" && ["jobs", "history"].includes(current) ? record.job_id
         : key === "clusters" && current === "clusters" ? record.name : null;
@@ -2473,27 +1920,27 @@ function showRecords(parent, key, rows, display) {
 }
 function fieldLabel(key) {
   const names = {
-    name: "名称",
-    description: "说明",
-    user: "用户",
-    account: "账户",
-    cluster: "集群",
-    job_id: "作业 ID",
-    partition: "分区",
-    node_list: "节点",
-    priority: "优先级",
-    count: "数量",
-    type: "类型",
-    LicenseName: "许可证",
-    Used: "已用",
-    Free: "可用",
-    Total: "总数",
-    script: "作业脚本",
-    organization: "组织",
-    time_limit: "时间限制",
-    node_name: "节点",
-    start_time: "开始时间",
-    end_time: "结束时间",
+    name: "Name",
+    description: "Description",
+    user: "User",
+    account: "Account",
+    cluster: "Cluster",
+    job_id: "Job ID",
+    partition: "Partitions",
+    node_list: "Node",
+    priority: "Priority",
+    count: "Count",
+    type: "Type",
+    LicenseName: "Licenses",
+    Used: "Used",
+    Free: "Free",
+    Total: "Total",
+    script: "Job script",
+    organization: "Organization",
+    time_limit: "Time limit",
+    node_name: "Node",
+    start_time: "Start time",
+    end_time: "End time",
   };
   return names[key] ? t(names[key]) : key;
 }
@@ -2501,9 +1948,9 @@ function showResult(target, result, recordDetails = false) {
   target.replaceChildren();
   function display(parent, key, value, depth) {
     if (recordDetails && depth === 0 && ["jobs", "nodes", "clusters"].includes(key) && Array.isArray(value)) {
-      if (!value.length) parent.append(el("p", t("未返回记录")));
+      if (!value.length) parent.append(el("p", t("No records returned")));
       for (const item of value) {
-        const label = key === "jobs" ? t("作业 ID") + " " + item.job_id : t(key === "clusters" ? "集群" : "节点") + " " + item.name;
+        const label = key === "jobs" ? t("Job ID") + " " + item.job_id : t(key === "clusters" ? "Cluster" : "Node") + " " + item.name;
         display(parent, label, item, 0);
       }
       return;
@@ -2534,7 +1981,7 @@ function showResult(target, result, recordDetails = false) {
       if (loaded) return;
       loaded = true;
       if (!entries.length) {
-        box.append(el("p", t("未返回记录")));
+        box.append(el("p", t("No records returned")));
         return;
       }
       for (const [k, v] of entries) {
@@ -2558,7 +2005,7 @@ function showResult(target, result, recordDetails = false) {
       (k !== "meta" && v?.length)
     )
       display(target, k, v, 0);
-  if (!target.childElementCount) target.append(el("p", t("操作成功")));
+  if (!target.childElementCount) target.append(el("p", t("Operation completed")));
 }
 const suggestionSources = {
   partition: ["partitions", "slurm"],
@@ -2629,8 +2076,8 @@ function enhanceInput(input) {
   if (!input.placeholder) input.placeholder = " ";
   const button = el("button", "×", "clear-input");
   button.type = "button";
-  button.dataset.ariaLabel = "清空输入";
-  button.setAttribute("aria-label", t("清空输入"));
+  button.dataset.ariaLabel = "Clear input";
+  button.setAttribute("aria-label", t("Clear input"));
   button.onclick = (event) => {
     event.preventDefault();
     input.value = "";
@@ -2664,17 +2111,12 @@ editorObserver.observe($("#request"), { childList: true, subtree: true });
 
 applyPreferences();
 disconnect();
-try {
-  const res = await fetch("./settings");
-  if (res.ok) {
-    const settings = await res.json();
-    forwarding = settings.forwarding === true;
-    const preset = settings.endpoint || "";
-    addEndpointChoice(preset);
-    if (!$("#endpoint").value) $("#endpoint").value = preset;
-  }
-} catch {
-  /* Static deployments accept a manually supplied endpoint. */
+const settings = await client.settings();
+if (settings) {
+  forwarding = settings.forwarding === true;
+  const preset = settings.endpoint || "";
+  addEndpointChoice(preset);
+  if (!$("#endpoint").value) $("#endpoint").value = preset;
 }
 
 try {
@@ -2697,7 +2139,7 @@ if (link.has("endpoint")) {
   } catch {
     $("#endpoint").value = "";
     $("#token").value = "";
-    message(t("无法解析链接中的地址"));
+    message(t("Invalid endpoint in link"));
   }
 }
 

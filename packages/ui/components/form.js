@@ -46,7 +46,7 @@ export function bodyEditor(root, schema, resolve, translate, initial, showAll = 
               ? "string"
               : typeof value;
       if (!fixed) {
-        type.setAttribute("aria-label", translate("值类型"));
+        type.setAttribute("aria-label", translate("Value type"));
         parent.append(type);
       }
       parent.append(content);
@@ -59,13 +59,13 @@ export function bodyEditor(root, schema, resolve, translate, initial, showAll = 
           function add(k, initial) {
             const row = element("fieldset"),
               name = element("input");
-            name.placeholder = translate("字段名");
+            name.placeholder = translate("Field name");
             name.value = k;
             name.required = true;
             const pair = { name };
             row.append(
               name,
-              button("移除", () => {
+              button("Remove", () => {
                 pairs.delete(pair);
                 row.remove();
               }),
@@ -82,13 +82,13 @@ export function bodyEditor(root, schema, resolve, translate, initial, showAll = 
           }
           content.append(
             rows,
-            button("添加字段", () => add("", undefined)),
+            button("Add field", () => add("", undefined)),
           );
           for (const [k, val] of Object.entries(v || {})) add(k, val);
           read = () => {
             const entries = [...pairs].map((p) => [p.name.value, p.read()]);
             if (new Set(entries.map((e) => e[0])).size !== entries.length)
-              throw Error(translate("字段名重复"));
+              throw Error(translate("Duplicate field name"));
             return Object.fromEntries(entries);
           };
         } else if (type.value === "null") read = () => null;
@@ -119,7 +119,7 @@ export function bodyEditor(root, schema, resolve, translate, initial, showAll = 
       advanced.className = "field-picker";
       const extra = element("div");
       extra.className = "schema-fields";
-      advanced.append(element("summary", translate("高级")), extra);
+      advanced.append(element("summary", translate("Advanced")), extra);
       function add(key, v, preview, destination) {
         const property = resolve(props[key]);
         const scalar = ["string", "integer", "number", "boolean"].includes(property.type);
@@ -155,7 +155,7 @@ export function bodyEditor(root, schema, resolve, translate, initial, showAll = 
         }
         const legend = element("legend", key);
         if (!preview && !s.required?.includes(key)) {
-          legend.append(button("移除", () => {
+          legend.append(button("Remove", () => {
             row.remove();
             add(key, undefined, true, destination);
           }));
@@ -194,7 +194,7 @@ export function bodyEditor(root, schema, resolve, translate, initial, showAll = 
         const row = element("fieldset"),
           legend = element("legend");
         legend.append(
-          button("移除", () => {
+          button("Remove", () => {
             row.remove();
             readers.delete(row);
           }),
@@ -205,7 +205,7 @@ export function bodyEditor(root, schema, resolve, translate, initial, showAll = 
       }
       parent.append(
         rows,
-        button("添加项目", () => add(undefined)),
+        button("Add item", () => add(undefined)),
       );
       (value || []).forEach(add);
       return () => [...readers.values()].map((read) => read());
@@ -243,7 +243,7 @@ export function bodyEditor(root, schema, resolve, translate, initial, showAll = 
       if (["number", "integer"].includes(s.type)) {
         const n = control.valueAsNumber;
         if (!Number.isFinite(n) || !control.validity.valid)
-          throw Error(translate("请输入有效数字"));
+          throw Error(translate("Enter a valid number"));
         return n;
       }
       return control.value;
