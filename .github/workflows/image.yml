@@ -14,7 +14,7 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           fetch-depth: 0
       - name: Validate release
@@ -45,7 +45,7 @@ jobs:
         run: |
           docker run -d --name panel -p 127.0.0.1:8765:8765 "$IMAGE"
           url=http://127.0.0.1:8765
-          curl -fsS --retry 10 --retry-connrefused "$url/" -o page.html
+          curl -fsS --retry 10 --retry-delay 1 --retry-all-errors "$url/" -o page.html
           cmp page.html index.html
           for file in app.js form.js style.css; do curl -fsS "$url/$file" | cmp - "$file"; done
           curl -fsS "$url/settings" | jq -e '.forwarding == true'
@@ -54,6 +54,7 @@ jobs:
       - name: Publish and record digest
         run: |
           if [[ "$NEW_IMAGE" == true ]]; then docker push "$IMAGE"; fi
+          docker pull "$IMAGE"
           ref=$(docker inspect -f '{{index .RepoDigests 0}}' "$IMAGE")
           digest=${ref##*@}
           [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]
