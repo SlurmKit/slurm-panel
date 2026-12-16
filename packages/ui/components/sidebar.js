@@ -2,20 +2,30 @@ export function setupSidebar(onResize) {
   const handle = document.querySelector("#sidebarHandle");
   const sidebar = document.querySelector("#sidebar");
   setupMenu(sidebar);
+  setupIconHints(sidebar);
   const storageKey = "slurm-panel.sidebarWidth";
+  const iconWidth = 72;
   const minimum = 178;
+  const snapPoint = (iconWidth + minimum) / 2;
   const maximum = () => Math.min(420, Math.floor(window.innerWidth * 0.42));
   let preferred;
   let drag;
 
   function layout() {
+    const icons = preferred === iconWidth;
+    const changed = icons !== sidebar.classList.contains("icons-only");
+    sidebar.classList.toggle("icons-only", icons);
     if (preferred) {
-      const width = Math.max(minimum, Math.min(preferred, maximum()));
+      const width = icons ? iconWidth : Math.max(minimum, Math.min(preferred, maximum()));
       document.body.style.setProperty("--sidebar-width", width + "px");
     } else {
       document.body.style.removeProperty("--sidebar-width");
     }
     handle.setAttribute("aria-valuemax", maximum());
+    if (changed) {
+      sidebar.querySelector(".workspace-nav").scrollTop = 0;
+      revealCurrentNav();
+    }
     onResize();
   }
   function commit(width) {
@@ -33,7 +43,7 @@ export function setupSidebar(onResize) {
   } catch {
     preferred = 0;
   }
-  handle.setAttribute("aria-valuemin", minimum);
+  handle.setAttribute("aria-valuemin", iconWidth);
   handle.onpointerdown = event => {
     if (event.button !== 0 || !event.isPrimary) return;
     drag = {id: event.pointerId, start: event.clientX, width: sidebar.offsetWidth, previous: preferred};
@@ -41,7 +51,8 @@ export function setupSidebar(onResize) {
   };
   handle.onpointermove = event => {
     if (drag?.id !== event.pointerId) return;
-    preferred = Math.max(minimum, Math.min(drag.width + event.clientX - drag.start, maximum()));
+    const width = drag.width + event.clientX - drag.start;
+    preferred = width <= snapPoint ? iconWidth : Math.max(minimum, Math.min(width, maximum()));
     layout();
   };
   handle.onpointerup = event => {
@@ -58,9 +69,9 @@ export function setupSidebar(onResize) {
   handle.ondblclick = () => commit(0);
   handle.onkeydown = event => {
     const widths = {
-      ArrowLeft: Math.max(minimum, sidebar.offsetWidth - 10),
-      ArrowRight: Math.min(maximum(), sidebar.offsetWidth + 10),
-      Home: minimum, End: maximum(), Enter: 0,
+      ArrowLeft: sidebar.offsetWidth <= minimum ? iconWidth : Math.max(minimum, sidebar.offsetWidth - 10),
+      ArrowRight: Math.max(minimum, Math.min(maximum(), sidebar.offsetWidth + 10)),
+      Home: iconWidth, End: maximum(), Enter: 0,
     };
     if (!Object.hasOwn(widths, event.key)) return;
     event.preventDefault();
@@ -76,6 +87,34 @@ export function setupSidebar(onResize) {
 export function revealCurrentNav() {
   const item = document.querySelector('.workspace-nav [aria-current="page"]');
   item?.scrollIntoView({block: "nearest"});
+}
+
+function setupIconHints(sidebar) {
+  const hint = document.createElement("div");
+  hint.className = "sidebar-hint";
+  hint.setAttribute("aria-hidden", "true");
+  sidebar.append(hint);
+  const hide = () => { hint.hidden = true; };
+  hide();
+  for (const button of sidebar.querySelectorAll("nav button")) {
+    const show = () => {
+      if (!sidebar.classList.contains("icons-only") || button.disabled) return;
+      const rect = button.getBoundingClientRect();
+      hint.textContent = button.textContent.trim();
+      hint.style.top = `${rect.top + rect.height / 2}px`;
+      hint.hidden = false;
+    };
+    button.addEventListener("pointerenter", show);
+    button.addEventListener("focus", show);
+    button.addEventListener("pointerleave", hide);
+    button.addEventListener("blur", hide);
+  }
+  sidebar.addEventListener("click", hide);
+  sidebar.addEventListener("scroll", hide, true);
+  sidebar.addEventListener("keydown", event => {
+    if (event.key === "Escape") hide();
+  });
+  window.addEventListener("resize", hide);
 }
 
 function setupMenu(sidebar) {

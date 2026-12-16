@@ -7,6 +7,7 @@ import (
 	"github.com/SlurmKit/slurm-panel/internal/panel"
 	"github.com/SlurmKit/slurm-panel/packages/ui"
 	"github.com/wailsapp/wails/v3/pkg/application"
+	"github.com/wailsapp/wails/v3/pkg/events"
 )
 
 func main() {
@@ -33,7 +34,7 @@ func main() {
 		Linux: application.LinuxOptions{ApplicationID: "io.slurmkit.panel", ProgramName: "slurm-panel"},
 		Mac:   application.MacOptions{ApplicationShouldTerminateAfterLastWindowClosed: true},
 	})
-	app.Window.NewWithOptions(application.WebviewWindowOptions{
+	window := app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Title:                      "Slurm Panel",
 		URL:                        "/",
 		Width:                      1280,
@@ -42,6 +43,16 @@ func main() {
 		MinHeight:                  540,
 		DefaultContextMenuDisabled: true,
 	})
+	// WebKit's media query can disagree with the desktop appearance portal.
+	syncTheme := func() {
+		palette := "light"
+		if app.Env.IsDarkMode() {
+			palette = "dark"
+		}
+		window.ExecJS(`window.dispatchEvent(new CustomEvent("slurm-panel:system-theme", {detail: "` + palette + `"}))`)
+	}
+	window.OnWindowEvent(events.Common.WindowRuntimeReady, func(*application.WindowEvent) { syncTheme() })
+	app.Event.OnApplicationEvent(events.Common.ThemeChanged, func(*application.ApplicationEvent) { syncTheme() })
 	if err := app.Run(); err != nil {
 		log.Fatal(err)
 	}

@@ -9,6 +9,7 @@ function label(tag, text, className) {
 }
 
 export function renderHome(container, { connected, icon, openConnections, showCommand, submit, visit, available, queries, read }) {
+  const updates = [];
   container.replaceChildren();
   const shortcuts = label("div", "", "sheet home-links");
   function shortcut(symbol, title, description, action) {
@@ -41,15 +42,19 @@ export function renderHome(container, { connected, icon, openConnections, showCo
         card.onclick = () => visit(page);
         stats.append(card);
         // Each response belongs to this card, even if the user switches profiles.
-        read(op.path).then(result => {
-          const rows = result[page];
-          if (!Array.isArray(rows)) throw Error(t("The response does not match the API schema."));
-          value.textContent = rows.length;
-          note.textContent = summary(page, rows);
-        }).catch(error => {
-          value.textContent = "—";
-          note.textContent = t("Unavailable");
-          card.title = error.message;
+        updates.push(async () => {
+          try {
+            const result = await read(op.path);
+            const rows = result[page];
+            if (!Array.isArray(rows)) throw Error(t("The response does not match the API schema."));
+            card.removeAttribute("title");
+            value.textContent = rows.length;
+            note.textContent = summary(page, rows);
+          } catch (error) {
+            value.textContent = "—";
+            note.textContent = t("Unavailable");
+            card.title = error.message;
+          }
         });
       }
       container.append(stats);
@@ -61,6 +66,7 @@ export function renderHome(container, { connected, icon, openConnections, showCo
     shortcut("link", "Connections", "Switch users, add a cluster or check permissions.", openConnections);
   }
   container.append(shortcuts);
+  return () => Promise.all(updates.map(update => update()));
 }
 
 function summary(page, rows) {

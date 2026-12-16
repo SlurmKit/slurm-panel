@@ -1,0 +1,126 @@
+import { resolveSchema } from "../slurm/openapi.js";
+
+// Queue format codes are case-sensitive. Only map fields with equivalent semantics.
+export const queueFormats = {
+  queue_id: "%i JobID", reason_list: "%R ReasonList", min_memory: "%m MinMemory",
+  account: "%a Account", job_id: "%A", batch_host: "%B BatchHost",
+  minimum_cpus_per_node: "%c MinCPUs", cpus: "%C NumCPUs", node_count: "%D NumNodes",
+  minimum_tmp_disk_per_node: "%d MinTmpDisk", end_time: "%e EndTime", dependency: "%E Dependency",
+  features: "%f Feature", array_job_id: "%F ArrayJobId", group_name: "%g GroupName", group_id: "%G GroupId",
+  sockets_per_node: "%H Sockets", cores_per_socket: "%I Cores", name: "%j Name",
+  threads_per_core: "%J Threads", comment: "%k Comment", array_task_id: "%K ArrayTaskId",
+  time_limit: "%l TimeLimit", time_left: "%L TimeLeft", time_used: "%M TimeUsed",
+  required_nodes: "%n ReqNodes", nodes: "%N NodeList", command: "%o Command", contiguous: "%O Contiguous",
+  partition: "%P Partition", qos: "%q QOS", priority: "%Q PriorityLong", state_reason: "%r Reason",
+  start_time: "%S StartTime", job_state: "%T State", user_name: "%u UserName", user_id: "%U UserId",
+  resv_name: "%v Reservation", submit_time: "%V SubmitTime", wckey: "%w WCKey", licenses: "%W Licenses",
+  excluded_nodes: "%x ExcNodes", nice: "%y Nice", scheduled_nodes: "%Y SchedNodes",
+  current_working_directory: "%Z WorkDir", tasks: "NumTasks", tres_alloc_str: "tres-alloc",
+  standard_input: "StdIn", standard_output: "StdOut", standard_error: "StdErr",
+  association_id: "AssocId", last_sched_evaluation: "LastSchedEval", cpus_per_task: "CPUsPerTask",
+};
+
+export function discoverFields(document, operation, key, rows) {
+  const resolve = schema => resolveSchema(schema, document);
+  const response = resolve(operation?.op.responses?.[200]);
+  const root = resolve(response.content?.["application/json"]?.schema);
+  const collection = resolve(root.properties?.[key]);
+  const array = key === "shares" && collection.properties?.shares ? resolve(collection.properties.shares) : collection;
+  const item = resolve(array.items);
+  const keys = new Set();
+  function visit(schema, path, ancestors) {
+    const properties = schema.properties;
+    if (!properties || (properties.number && properties.set)) {
+      keys.add(path);
+      return;
+    }
+    if (ancestors.includes(schema)) return;
+    for (const [name, child] of Object.entries(properties)) {
+      visit(resolve(child), `${path}.${name}`, [...ancestors, schema]);
+    }
+  }
+  for (const [name, child] of Object.entries(item.properties || {})) visit(resolve(child), name, []);
+  // Plugins can return fields missing from their schema, including older API versions.
+  const known = new Set(Object.keys(item.properties || {}));
+  for (const row of rows) {
+    for (const name of Object.keys(row)) if (!known.has(name)) keys.add(name);
+  }
+  return [...keys].sort();
+}
+
+function scalar(value) {
+  if (value == null || value === "") return null;
+  if (typeof value !== "object") return value;
+  if (Array.isArray(value)) {
+    return value.map(entry => {
+      if (entry?.type && entry.count != null) {
+        const name = entry.name ? `${entry.type}/${entry.name}` : entry.type;
+        return `${name}=${scalar(entry.count)}`;
+      }
+      if (entry?.name && entry.value != null) return `${entry.name}=${scalar(entry.value)}`;
+      return scalar(entry);
+    }).filter(v => v != null).join(", ") || null;
+  }
+  if (value.infinite) return Infinity;
+  if (Object.hasOwn(value, "set") && Object.hasOwn(value, "number")) return value.set ? value.number : null;
+  return JSON.stringify(value);
+}
+
+function elapsed(row) {
+  const start = scalar(row.start_time);
+  const states = row.job_state || [];
+  if (states.includes("PENDING")) return 0;
+  if (!start) return null;
+  const before = scalar(row.pre_sus_time) || 0;
+  if (states.includes("SUSPENDED")) return before;
+  const end = states.includes("RUNNING") ? Math.floor(Date.now() / 1000) : scalar(row.end_time);
+  if (!end) return null;
+  const resumed = scalar(row.suspend_time);
+  return Math.max(0, resumed ? before + end - resumed : end - start);
+}
+
+const timestamps = new Set(["start_time", "submit_time", "end_time", "eligible_time", "accrue_time",
+  "deadline", "last_sched_evaluation", "preempt_time", "preemptable_time", "boot_time", "slurmd_start_time",
+  "time.eligible", "time.start", "time.end", "time.submission"]);
+
+export function fieldValue(row, key) {
+  if (key === "queue_id") {
+    const array = scalar(row.array_job_id);
+    const task = scalar(row.array_task_id);
+    if (array && row.array_task_string) return `${array}_[${row.array_task_string}]`;
+    if (array && task != null) return `${array}_${task}`;
+    const leader = scalar(row.het_job_id);
+    const offset = scalar(row.het_job_offset);
+    return leader && offset != null ? `${leader}+${offset}` : row.job_id;
+  }
+  if (key === "reason_list") {
+    const reason = row.state_description || fieldValue(row, "state_reason");
+    const states = row.job_state || [];
+    if (reason && !states.includes("RUNNING") && !states.includes("COMPLETED")) return `(${reason})`;
+    return scalar(row.nodes);
+  }
+  if (key === "min_memory") return scalar(row.memory_per_cpu) ?? scalar(row.memory_per_node);
+  if (key === "time_used") return elapsed(row);
+  if (key === "time_left") {
+    const limit = scalar(row.time_limit);
+    const used = elapsed(row);
+    return limit == null || used == null ? null : Math.max(0, limit * 60 - used);
+  }
+  const value = scalar(key.includes(".") ? key.split(".").reduce((obj, name) => obj?.[name], row) : row[key]);
+  if (key === "state_reason" && value === "None") return null;
+  if (timestamps.has(key) && !value) return null;
+  return value;
+}
+
+export function fieldText(row, key, language) {
+  const value = fieldValue(row, key);
+  if (value == null) return "—";
+  if (value === Infinity) return "∞";
+  if (timestamps.has(key) && typeof value === "number") return new Date(value * 1000).toLocaleString(language);
+  if (["time_used", "time_left", "time.elapsed"].includes(key) && typeof value === "number") {
+    const days = Math.floor(value / 86400);
+    const clock = [Math.floor(value / 3600) % 24, Math.floor(value / 60) % 60, value % 60];
+    return (days ? `${days}-` : "") + clock.map(n => String(n).padStart(2, "0")).join(":");
+  }
+  return value;
+}

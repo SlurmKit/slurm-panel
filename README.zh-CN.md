@@ -6,16 +6,16 @@ Slurm Panel 是面向 [Slurm Workload Manager](https://slurm.schedmd.com/) 的�
 
 [核心特性](#核心特性) · [操作演示](#操作演示) · [快速开始](#快速开始) · [文档](#文档) · [English](README.md)
 
-## 下载 · v0.2.1
+## 下载 · v0.2.2
 
 | 平台 | 安装包与镜像 |
 | --- | --- |
-| Windows | [x64 (.exe)](https://github.com/SlurmKit/slurm-panel/releases/download/v0.2.1/slurm-panel-desktop-v0.2.1-windows-amd64.exe) |
-| macOS | [Apple Silicon (.zip)](https://github.com/SlurmKit/slurm-panel/releases/download/v0.2.1/slurm-panel-desktop-v0.2.1-macos-arm64.zip) · [Intel (.zip)](https://github.com/SlurmKit/slurm-panel/releases/download/v0.2.1/slurm-panel-desktop-v0.2.1-macos-amd64.zip) |
-| Linux | [amd64 (.deb)](https://github.com/SlurmKit/slurm-panel/releases/download/v0.2.1/slurm-panel-desktop-v0.2.1-linux-amd64.deb) · [arm64 (.deb)](https://github.com/SlurmKit/slurm-panel/releases/download/v0.2.1/slurm-panel-desktop-v0.2.1-linux-arm64.deb) |
-| Docker 离线镜像 | [Linux amd64 (.tar.gz)](https://github.com/SlurmKit/slurm-panel/releases/download/v0.2.1/slurm-panel-v0.2.1-linux-amd64.tar.gz) |
+| Windows | [x64 (.exe)](https://github.com/SlurmKit/slurm-panel/releases/download/v0.2.2/slurm-panel-desktop-v0.2.2-windows-amd64.exe) |
+| macOS | [Apple Silicon (.zip)](https://github.com/SlurmKit/slurm-panel/releases/download/v0.2.2/slurm-panel-desktop-v0.2.2-macos-arm64.zip) · [Intel (.zip)](https://github.com/SlurmKit/slurm-panel/releases/download/v0.2.2/slurm-panel-desktop-v0.2.2-macos-amd64.zip) |
+| Linux | [amd64 (.deb)](https://github.com/SlurmKit/slurm-panel/releases/download/v0.2.2/slurm-panel-desktop-v0.2.2-linux-amd64.deb) · [arm64 (.deb)](https://github.com/SlurmKit/slurm-panel/releases/download/v0.2.2/slurm-panel-desktop-v0.2.2-linux-arm64.deb) |
+| Docker 离线镜像 | [Linux amd64 (.tar.gz)](https://github.com/SlurmKit/slurm-panel/releases/download/v0.2.2/slurm-panel-v0.2.2-linux-amd64.tar.gz) |
 
-[发布说明与 SHA-256 校验文件](https://github.com/SlurmKit/slurm-panel/releases/tag/v0.2.1) · [所有版本](https://github.com/SlurmKit/slurm-panel/releases)
+[发布说明与 SHA-256 校验文件](https://github.com/SlurmKit/slurm-panel/releases/tag/v0.2.2) · [所有版本](https://github.com/SlurmKit/slurm-panel/releases)
 
 | Web 版 · 集群首页 | 桌面版 · 提交作业 |
 | :---: | :---: |

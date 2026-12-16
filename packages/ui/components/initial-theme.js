@@ -1,14 +1,32 @@
-// Apply the saved palette before the first paint, independently of app startup.
+// Resolve the palette before first paint and keep the user's choice separate from the OS palette.
 (() => {
-  let theme = "light";
+  const root = document.documentElement;
+  const meta = document.querySelector('meta[name="color-scheme"]');
+  const media = matchMedia("(prefers-color-scheme: dark)");
+  let desktopTheme;
+  let theme = "system";
   try {
-    document.documentElement.classList.toggle("compact", localStorage.getItem("slurm-panel.compactLayout") === "true");
+    root.classList.toggle("compact", localStorage.getItem("slurm-panel.compactLayout") === "true");
     const saved = localStorage.getItem("slurm-panel.theme");
-    if (saved === "dark" || saved === "system") theme = saved;
+    if (saved === "dark" || saved === "light") theme = saved;
   } catch {
-    // Use the default theme when browser storage is unavailable.
+    // Follow the system when storage is unavailable.
   }
-  document.documentElement.dataset.theme = theme;
-  document.querySelector('meta[name="color-scheme"]').content =
-    theme === "system" ? "light dark" : theme;
+  function update() {
+    const system = desktopTheme ?? (media.matches ? "dark" : "light");
+    root.dataset.theme = theme;
+    root.dataset.palette = theme === "system" ? system : theme;
+    meta.content = root.dataset.palette;
+  }
+  window.addEventListener("slurm-panel:system-theme", event => {
+    desktopTheme = event.detail;
+    update();
+  });
+  media.addEventListener("change", update);
+  document.addEventListener("change", event => {
+    if (event.target.id !== "theme") return;
+    theme = event.target.value;
+    update();
+  });
+  update();
 })();

@@ -50,6 +50,7 @@
           <path d="M9 4v16 M15 4v16" />
         </symbol>
         <symbol id="i-clear" viewBox="0 0 24 24"><path d="M6 6l12 12 M18 6L6 18" /></symbol>
+        <symbol id="i-filter" viewBox="0 0 24 24"><path d="M3 5h18M6 12h12M10 19h4" /></symbol>
         <symbol id="i-sliders" viewBox="0 0 24 24">
           <path d="M3 7h7m4 0h7 M3 17h11m4 0h3 M10 4v6 M16 14v6" />
         </symbol>
@@ -79,6 +80,12 @@
         <symbol id="i-instance" viewBox="0 0 24 24"><path d="M5 4h12v12H5z M9 20h12V8 M8 8h6 M8 12h3" /></symbol>
         <symbol id="i-resources" viewBox="0 0 24 24"><path d="M7 7h10v10H7z M10 3v4 M14 3v4 M10 17v4 M14 17v4 M3 10h4 M3 14h4 M17 10h4 M17 14h4" /></symbol>
         <symbol id="i-tag" viewBox="0 0 24 24"><path d="M3 4h9l9 9-8 8-10-10z M8 8h.01" /></symbol>
+        <symbol id="i-clusters" viewBox="0 0 24 24">
+          <rect x="3" y="3" width="7" height="7" rx="1.5" />
+          <rect x="14" y="3" width="7" height="7" rx="1.5" />
+          <rect x="3" y="14" width="7" height="7" rx="1.5" />
+          <rect x="14" y="14" width="7" height="7" rx="1.5" />
+        </symbol>
         <symbol id="i-controller" viewBox="0 0 24 24"><path d="M3 4h18v13H3z M7 11h2l2-4 3 7 2-4h2 M12 17v4 M8 21h8" /></symbol>
         <symbol id="i-database" viewBox="0 0 24 24"><path d="M4 6c0-4 16-4 16 0s-16 4-16 0z M4 6v12c0 4 16 4 16 0V6 M4 12c0 4 16 4 16 0" /></symbol>
         <symbol id="i-list" viewBox="0 0 24 24"><path d="M8 6h13 M8 12h13 M8 18h13 M3 6h1 M3 12h1 M3 18h1" /></symbol>
@@ -143,7 +150,7 @@
               <span data-text="Quality of service">Quality of service</span>
             </button>
             <button data-page="clusters">
-              <svg class="icon" aria-hidden="true"><use href="#i-partitions"></use></svg>
+              <svg class="icon" aria-hidden="true"><use href="#i-clusters"></use></svg>
               <span data-text="Cluster management">Cluster management</span>
             </button>
             <button data-page="tres">
@@ -225,17 +232,28 @@
           <label><span id="compactLabel" data-text="Compact layout">Compact layout</span>
             <input id="compactLayout" type="checkbox" role="switch" aria-labelledby="compactLabel">
           </label>
-          <label><span data-text="Language">Language</span>
-            <select id="language">
-              <option value="en">English</option>
-              <option value="zh-CN" lang="zh-CN">简体中文</option>
-            </select>
-          </label>
+          <div class="language-settings">
+            <label><span data-text="Language">Language</span>
+              <select id="language">
+                <option value="en">English</option>
+                <option value="zh-CN" lang="zh-CN">简体中文</option>
+              </select>
+            </label>
+            <label class="sub-preference">
+              <span><span id="translationLabel" data-text="Deep translation">Deep translation</span>
+                <small id="translationHint" data-text="Localize Slurm API field names in forms and results.">Localize Slurm API field names in forms and results.</small>
+              </span>
+              <input id="deepTranslation" type="checkbox" role="switch" aria-labelledby="translationLabel" aria-describedby="translationHint">
+            </label>
+          </div>
+        </div>
+        <h2 data-text="Data refresh">Data refresh</h2>
+        <div class="preference-list">
           <label>
-            <span><span id="translationLabel" data-text="Deep translation">Deep translation</span>
-              <small id="translationHint" data-text="Localize Slurm API field names in forms and results.">Localize Slurm API field names in forms and results.</small>
+            <span><span id="intervalLabel" data-text="Auto-refresh interval (seconds)">Auto-refresh interval (seconds)</span>
+              <small id="intervalHint" data-text="Short intervals increase cluster load. Set to 0 to turn off auto-refresh.">Short intervals increase cluster load. Set to 0 to turn off auto-refresh.</small>
             </span>
-            <input id="deepTranslation" type="checkbox" role="switch" aria-labelledby="translationLabel" aria-describedby="translationHint">
+            <input id="refreshInterval" type="number" min="0" step="1" value="5" aria-labelledby="intervalLabel" aria-describedby="intervalHint" />
           </label>
         </div>
         <h2 class="about-heading">

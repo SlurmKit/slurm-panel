@@ -1,3 +1,5 @@
+import { createTableView, saveTableView, tableScope } from "./components/table-preferences.js";
+import { discoverFields, fieldText, fieldValue, queueFormats } from "./components/table-fields.js";
 import { qosEditor } from "./components/qos.js";
 import { resourcePath, validateRequest } from "./slurm/validation.js";
 import { renderHome } from "./components/home.js";
@@ -91,7 +93,6 @@ function preference(key, fallback) {
 setLanguage(preference("language", "en"));
 function applyPreferences() {
   document.documentElement.lang = language;
-  document.documentElement.dataset.theme = $("#theme").value;
   $("#language").value = language;
   document.title = "Slurm Panel · " + t("Cluster management");
   for (const node of $$("[data-text]")) node.textContent = t(node.dataset.text);
@@ -120,7 +121,7 @@ function applyPreferences() {
   $("#copy-command").textContent = t("Copy command");
   updateMode();
 }
-$("#theme").value = document.documentElement.dataset.theme || "light";
+$("#theme").value = document.documentElement.dataset.theme || "system";
 setDeepTranslation(preference("deepTranslation", "false") === "true");
 $("#deepTranslation").checked = deepTranslation;
 $("#compactLayout").checked = preference("compactLayout", "false") === "true";
@@ -140,7 +141,7 @@ for (const key of ["theme", "language", "deepTranslation", "compactLayout"]) {
     else if (key === "compactLayout") {
       document.documentElement.classList.toggle("compact", value);
       scheduleColumnLayout();
-    } else document.documentElement.dataset.theme = value;
+    }
   };
 }
 const link = new URLSearchParams(location.search);
@@ -329,6 +330,7 @@ function call(path, method, body, target = connection) {
 }
 
 function disconnect() {
+  clearTimeout(refreshTimer);
   seq++;
   resetProbe();
   $("#action").close();
@@ -567,6 +569,8 @@ async function checkConnection(login, resumePage = null, restored = null) {
     const identity = restored?.key ? restored : identify(endpoint, token, connection);
     target.cluster = identity.cluster;
     target.key = identity.key;
+    target.tableScope = await tableScope(target);
+    if (id !== checkId) return;
     target.name = $("#profileName").value.trim() || identity.name || "";
     const previousPage = sameProfile(connection, target) ? current : null;
     target.version = manual;
@@ -695,10 +699,12 @@ function drawProfiles() {
         saveProfile({ ...saved, username, role: target.access.role });
       return target.access;
     },
-    forget(profile) {
+    async forget(profile) {
       if (!confirm(t("Forget this saved connection?") + "\n" + profileLabel(profile))) return;
       try {
+        const scope = await tableScope(profile);
         saveProfile({ ...profile, rememberAddress: false, token: "" });
+        for (const key of Object.keys(localStorage)) if (key.startsWith(scope)) localStorage.removeItem(key);
         renderEndpoints();
         openProfiles(false);
       } catch {
@@ -812,13 +818,14 @@ function limitSchema(op) {
 }
 const isAccounting = (page) =>
   ["accounts", "users", "associations"].includes(page);
+let refreshHome;
 function showHome() {
   const queries = ["jobs", "nodes", "partitions"].map(page => ({
     page, op: findOp("GET", page + "/", "slurm"),
   })).filter(item => item.op);
   const submit = pageOperations("jobs").find(op => op.method === "POST" && /\/job\/submit\/?$/.test(op.path));
   $("#refresh").hidden = !queries.length;
-  renderHome($("#home"), {
+  refreshHome = renderHome($("#home"), {
     connected: Boolean(connection), icon: uiIcon, available: availablePage, visit: navigate,
     queries, read, openConnections: () => openProfiles(),
     showCommand() {
@@ -829,8 +836,53 @@ function showHome() {
     },
     submit: submit && (() => openOperation(submit)),
   });
+  return refreshHome();
+}
+
+const intervalInput = $("#refreshInterval");
+const savedInterval = Number(preference("refreshInterval", "5"));
+let refreshSeconds = Number.isInteger(savedInterval) && savedInterval >= 0 && savedInterval <= 2147483 ? savedInterval : 5;
+let refreshTimer;
+intervalInput.value = refreshSeconds;
+intervalInput.max = 2147483;
+intervalInput.onchange = () => {
+  if (!intervalInput.validity.valid || !intervalInput.value) {
+    intervalInput.value = refreshSeconds;
+    return;
+  }
+  refreshSeconds = intervalInput.valueAsNumber;
+  try {
+    localStorage.setItem("slurm-panel.refreshInterval", String(refreshSeconds));
+  } catch {
+    // Keep the preference in this session.
+  }
+  scheduleRefresh();
+};
+function canRefresh() {
+  return connection && !document.hidden && !$("#panel").hidden && !$("#refresh").hidden &&
+    $("#preferences").hidden && $("#connect").hidden && $("#detailLookup").hidden &&
+    !$("dialog[open], .list-toggle[aria-expanded=true], #resourceResult .record-detail:not([hidden])") &&
+    !$("#resourceResult input:focus, #panel .list-pager :is(select:open), #resourceResult details details[open]");
+}
+function scheduleRefresh() {
+  clearTimeout(refreshTimer);
+  if (!refreshSeconds || !connection || $("#refresh").hidden) return;
+  const request = seq;
+  refreshTimer = setTimeout(async () => {
+    try {
+      if (request !== seq || !canRefresh()) return;
+      if (current === "home") {
+        await refreshHome();
+      } else {
+        await loadPage(current, request, true);
+      }
+    } finally {
+      if (request === seq) scheduleRefresh();
+    }
+  }, refreshSeconds * 1000);
 }
 async function navigate(page, mode = "push") {
+  clearTimeout(refreshTimer);
   closeSettings();
   closeConnections();
   if (!$("#detailPage").hidden) {
@@ -841,7 +893,6 @@ async function navigate(page, mode = "push") {
     if (mode === "replace") history.replaceState(null, "", hash);
     else if (location.hash !== hash) history.pushState(null, "", hash);
   }
-  if (current && columns[current]) mainView().search=$("#search").value;
   const request = ++seq;
   const pageChanged = current !== page;
   current = page;
@@ -869,8 +920,7 @@ async function navigate(page, mode = "push") {
     $("main").scrollTop = 0;
     revealCurrentNav();
   }
-  const [name, , group, key] = pages[page];
-  $("#title").textContent = t(name);
+  $("#title").textContent = t(pages[page][0]);
 
   data = [];
   reservationNames = undefined;
@@ -879,8 +929,17 @@ async function navigate(page, mode = "push") {
   $("#summaryTable").hidden = $("#metrics").hidden = !columns[page];
   pageControls();
   $("#home").hidden = page !== "home";
-  if (page === "home") return showHome();
   $("#home").replaceChildren();
+  try {
+    if (page === "home") await showHome();
+    else await loadPage(page, request, false);
+  } finally {
+    if (request === seq) scheduleRefresh();
+  }
+}
+async function loadPage(page, request, background) {
+  const [, , group, key] = pages[page];
+  const stale = () => request !== seq || (background && !canRefresh());
   if (!columns[page]) {
     const primary = pageOperations(page).find(
       (op) =>
@@ -891,59 +950,70 @@ async function navigate(page, mode = "push") {
     );
     $("#refresh").hidden = !primary;
     if (primary) {
-      message(t("Loading…"));
+      if (!background) message(t("Loading…"));
       try {
         const result = await read(primary.path);
-        if (request === seq) {
+        if (!stale()) {
           if (page === "reservations" && Array.isArray(result.reservations))
             reservationNames = new Set(result.reservations.map(row => row.name.toLowerCase()));
           if (page === "qos" && Array.isArray(result.qos)) {
             qosNames = result.qos.map(row => row.name).filter(Boolean);
             pageControls();
           }
-          showResult($("#resourceResult"), result);
+          const scroll = $$("#resourceResult .overflow").map(node => [node.scrollLeft, node.scrollTop]);
+          showResult($("#resourceResult"), result, false, primary);
+          if (background) $$("#resourceResult .overflow").forEach((node, i) => {
+            if (scroll[i]) node.scrollTo(...scroll[i]);
+          });
           message("");
         }
       } catch (e) {
-        if (request === seq) message(e.message, "error");
+        if (!stale()) message(e.message, "error");
       }
     }
     return;
   }
   $("#refresh").hidden = false;
-  drawMainTools();
-  render();
-  message(t("Loading…"));
+  if (!background) {
+    drawMainTools();
+    render();
+    message(t("Loading…"));
+  }
   try {
     const op = findOp("GET", key + "/", group);
     if (!op) throw Error(t("This endpoint does not expose this operation."));
     const result = await read(op.path);
-    if (request !== seq) return;
+    if (stale()) return;
     if (!Array.isArray(result[key]))
       throw Error(t("The response does not match the API schema."));
-    data = result[key];
-    drawMainTools();
+    let groups = null;
+    let associationError;
     if (page === "accounts") {
-      accountGroups = null;
       const associations = findOp("GET", "associations/", "slurmdb");
       if (associations) {
-        render();
         try {
           const links = await read(associations.path);
-          if (request !== seq) return;
-          if (Array.isArray(links.associations)) accountGroups = buildAccountGroups(data, links.associations);
+          if (Array.isArray(links.associations)) groups = buildAccountGroups(result[key], links.associations);
         } catch (error) {
-          if (request !== seq) return;
-          render();
-          message(t("Associations unavailable") + " · " + error.message, "error");
-          return;
+          associationError = error;
         }
+        if (stale()) return;
       }
     }
+    data = result[key];
+    accountGroups = groups;
+    const wrap = $("#summaryTable .overflow");
+    const scroll = [wrap.scrollLeft, wrap.scrollTop];
+    if (!background) drawMainTools();
     render();
+    if (background) wrap.scrollTo(...scroll);
+    if (associationError) {
+      message(t("Associations unavailable") + " · " + associationError.message, "error");
+      return;
+    }
     message((result.warnings || []).map((w) => w.description).join(" / "));
   } catch (e) {
-    if (request === seq) message(e.message, "error");
+    if (!stale()) message(e.message, "error");
   }
 }
 $$("nav button").forEach(
@@ -953,43 +1023,55 @@ $$("nav button").forEach(
     }),
 );
 $("#refresh").onclick = () => navigate(current);
-$("#search").oninput = () => render();
+$("#search").oninput = () => {
+  const view = mainView();
+  view.search = $("#search").value;
+  saveTableView(view);
+  render();
+};
 const jobColumns = [
   ["job_id", "Job ID"], ["name", "Name"], ["user_name", "User"], ["account", "Account"],
-  ["partition", "Partitions"], ["job_state", "State"], ["priority", "Priority"], ["state_reason", "Reason"],
+  ["partition", "Partitions"], ["job_state", "State"], ["qos", "QoS"], ["priority", "Priority"], ["state_reason", "Reason"],
+  ["time_used", "Time used"], ["time_left", "Time left"], ["end_time", "End time"],
   ["submit_time", "Submitted"], ["start_time", "Start time"], ["time_limit", "Time limit (minutes)"],
-  ["cpus", "CPUs"], ["node_count", "Nodes"], ["nodes", "Allocated nodes"], ["qos", "QoS"],
+  ["cpus", "CPUs"], ["node_count", "Nodes"], ["nodes", "Allocated nodes"],
+  ["queue_id", "Queue job ID"], ["reason_list", "Nodes or reason"], ["min_memory", "Minimum memory (MiB)"],
 ];
 const listViews = new Map();
 function listView(id, defaults) {
-  if (!listViews.has(id)) listViews.set(id, {
-    filters: new Map(), visible: new Set(defaults), sort: "", direction: 1, search: "",
-  });
+  if (!listViews.has(id)) listViews.set(id, createTableView(defaults, connection.tableScope + id));
   return listViews.get(id);
 }
-function jobValue(row, key) {
-  let value = row[key];
-  if (Array.isArray(value)) value = value.join(", ");
-  else if (value && typeof value === "object")
-    value = value.infinite ? Infinity : value.set ? value.number : null;
-  if (key === "state_reason" && value === "None") return null;
-  if ((key === "start_time" || key === "submit_time") && !value) return null;
-  return value === "" ? null : value;
+function tableFields(base, operation, key, rows) {
+  const fields = new Map(base);
+  for (const path of discoverFields(spec, operation, key, rows)) {
+    if (fields.has(path)) continue;
+    const title = path.split(".").map(part => {
+      const label = fieldLabel(part);
+      if (label !== part || deepTranslation) return label;
+      return part.replaceAll("_", " ").replace(/^./, c => c.toUpperCase());
+    }).join(" · ");
+    fields.set(path, title);
+  }
+  return [...fields];
+}
+function renderedFields(fields, view) {
+  const selected = view.selectedColumns || view.visible;
+  return fields.filter(([key], index) => !index || selected.has(key));
 }
 function jobText(row, key) {
-  const value = jobValue(row, key);
-  if (value == null) return "—";
-  if (value === Infinity) return "∞";
-  if (key === "start_time" || key === "submit_time")
-    return new Date(value * 1000).toLocaleString(language);
-  return value;
+  return fieldText(row, key, language);
 }
 function filterValues(value) {
   return (Array.isArray(value) ? value : String(value ?? "").split(","))
     .map(v => String(v).trim()).filter(v => v && v !== "—");
 }
-function matchesFilters(view, row, valueOf) {
-  return [...view.filters].every(([k,v]) => filterValues(valueOf(row,k)).includes(v));
+function matchesFilters(view, row, valueOf, except) {
+  for (const [key, selected] of view.filters) {
+    if (key === except) continue;
+    if (!filterValues(valueOf(row, key)).some(value => selected.includes(value))) return false;
+  }
+  return true;
 }
 function sortList(rows, view, valueOf) {
   if (!view.sort) return rows;
@@ -1037,7 +1119,9 @@ function fitColumns(table, fields, view, choices) {
       for (const row of regular) row.cells[i].hidden = true;
     });
     for (const row of spanning) row.cells[0].colSpan = chosen.size + 1;
-    for (const box of choices.querySelectorAll("[data-column]")) box.checked = chosen.has(box.dataset.column);
+    const boxes = choices.querySelectorAll("[data-column]");
+    for (const box of boxes) box.checked = chosen.has(box.dataset.column);
+    choices.querySelector(".column-count").textContent = `${chosen.size} / ${boxes.length}`;
   };
   columnLayouts.set(table, layout);
   layout();
@@ -1052,13 +1136,106 @@ function scheduleColumnLayout() {
 }
 setupSidebar(scheduleColumnLayout);
 document.addEventListener("toggle", scheduleColumnLayout, true);
-function listHeader(head, fields, view, refresh) {
+function drawDistribution(content, rows, key, valueOf, active, apply) {
+  const counts = new Map();
+  let multiple = false;
+  for (const row of rows) {
+    const values = new Set(filterValues(valueOf(row, key)));
+    if (values.size > 1) multiple = true;
+    if (!values.size) values.add(null);
+    for (const value of values) counts.set(value, (counts.get(value) || 0) + 1);
+  }
+
+  const selected = new Set(active);
+  for (const value of selected) if (!counts.has(value)) counts.set(value, 0);
+  const search = el("input");
+  search.type = "search";
+  search.placeholder = t("Search this list");
+  search.setAttribute("aria-label", search.placeholder);
+  const list = el("div", null, "distribution-options");
+  const footer = el("div", null, "distribution-footer");
+  const countLabel = el("span");
+  countLabel.setAttribute("role", "status");
+  const confirm = actionButton("Apply", () => apply([...selected]));
+  confirm.className = "primary";
+  footer.append(countLabel, confirm);
+  function updateCount() {
+    countLabel.textContent = `${t("Selected")} · ${selected.size}`;
+  }
+  updateCount();
+  const percent = new Intl.NumberFormat(language, {style: "percent", maximumFractionDigits: 1});
+  for (const [value, count] of [...counts].sort((a, b) => b[1] - a[1])) {
+    const item = el("label");
+    item.title = value ?? t("Unspecified");
+    const box = el("input");
+    box.type = "checkbox";
+    box.disabled = value === null;
+    box.checked = selected.has(value);
+    box.setAttribute("aria-label", item.title);
+    box.onchange = () => {
+      if (box.checked) selected.add(value);
+      else selected.delete(value);
+      updateCount();
+    };
+    const track = el("span", null, "distribution-track");
+    const share = rows.length ? count / rows.length : 0;
+    if (share) {
+      const fill = el("span");
+      fill.style.width = `${100 * share}%`;
+      track.append(fill);
+    }
+    item.append(box, el("span", item.title), el("strong", count.toLocaleString(language)),
+      el("span", percent.format(share)), track);
+    list.append(item);
+  }
+  const empty = el("div", t("No matching records"), "empty-list");
+  empty.hidden = counts.size > 0;
+  search.oninput = () => {
+    const query = search.value.trim().toLowerCase();
+    for (const item of list.children) item.hidden = !item.title.toLowerCase().includes(query);
+    empty.hidden = !!list.querySelector("label:not([hidden])");
+  };
+  content.replaceChildren(search, list, empty);
+  if (multiple) content.append(el("small", t("Records with multiple values count once per value.")));
+  content.append(footer);
+  positionListTool();
+  if (matchMedia("(pointer: fine)").matches) search.focus({preventScroll: true});
+}
+
+function columnFilter(title, key, filters) {
+  const host = el("div", null, "column-filter");
+  const content = el("div", null, "filter-distribution");
+  const clear = actionButton("All", () => apply([]));
+  const button = listTool(host, title, "filter", content, clear);
+  const values = filters.view.filters.get(key) || [];
+  button.dataset.filter = key;
+  button.title = `${t("Filters")} · ${t(title)}` + (values.length ? ` · ${values.join(", ")}` : "");
+  button.setAttribute("aria-label", button.title);
+  button.replaceChildren(uiIcon("filter"));
+  if (values.length) button.append(el("span", values.length > 1 ? `${values[0]} +${values.length - 1}` : values[0]));
+  function apply(next) {
+    const table = host.closest("table");
+    filters.apply(key, next);
+    table.querySelector(`thead [data-filter="${key}"]`)?.focus({preventScroll: true});
+  }
+  button.addEventListener("click", () => {
+    if (button.getAttribute("aria-expanded") !== "true") return;
+    const rows = filters.getRows(key);
+    clear.textContent = `${t("All")} (${rows.length.toLocaleString(language)})`;
+    drawDistribution(content, rows, key, filters.valueOf, values, apply);
+  });
+  return host;
+}
+
+function listHeader(head, fields, view, refresh, filters, getRows) {
+  filters.getRows = getRows;
   head.replaceChildren();
   for (const [key,title] of fields) {
     const th = el("th"), button = actionButton(title, () => {
       view.direction = view.sort === key ? -view.direction :
         ["priority","job_id","submit_time","start_time"].includes(key) ? -1 : 1;
       view.sort = key;
+      saveTableView(view);
       const table=head.closest("table");
       refresh();
       table?.querySelector('[data-sort="'+key+'"]')?.focus({preventScroll:true});
@@ -1066,7 +1243,9 @@ function listHeader(head, fields, view, refresh) {
     button.dataset.sort = key;
     if (deepTranslation) button.title = key;
     if (view.sort === key) th.setAttribute("aria-sort",view.direction === 1 ? "ascending":"descending");
-    th.append(button); head.append(th);
+    th.append(button);
+    if (filters.keys.includes(key)) th.append(columnFilter(title, key, filters));
+    head.append(th);
   }
   head.append(el("th",t("Actions")));
 }
@@ -1106,6 +1285,9 @@ document.addEventListener("keydown", e => {
 });
 for (const container of [$("main"), $("#taskScroll")])
   container.addEventListener("scroll", () => closeListTool());
+document.addEventListener("scroll", event => {
+  if (event.target.matches?.(".overflow")) closeListTool();
+}, true);
 window.addEventListener("resize", positionListTool);
 
 function listTool(host, title, icon, content, reset) {
@@ -1132,14 +1314,16 @@ function listTool(host, title, icon, content, reset) {
   host.replaceChildren(button, panel);
   return button;
 }
-function listTools(filters, choices, fields, keys, rows, view, valueOf, refresh, resetSearch) {
+function listTools(filters, choices, fields, keys, view, valueOf, refresh, resetSearch) {
   const filterList = el("div", null, "filter-list");
-  const selects = new Map();
+  const controls = {keys, view, valueOf, apply, fields};
   const chips = filters.closest(".toolbar, .record-tools").querySelector(".filter-chips");
   const reset = actionButton("Reset filters", () => {
     view.filters.clear();
-    for (const select of selects.values()) select.value = "";
+    closeListTool(true);
     resetSearch();
+    view.search = "";
+    saveTableView(view);
     updateFilters();
     refresh();
   });
@@ -1147,53 +1331,106 @@ function listTools(filters, choices, fields, keys, rows, view, valueOf, refresh,
   const count = el("span", null, "filter-count");
   filterButton.append(count);
   const titles = new Map(fields);
+  for (const key of view.filters.keys()) if (!keys.includes(key)) view.filters.delete(key);
+  if (!titles.has(view.sort)) view.sort = "";
   function updateFilters() {
     count.textContent = view.filters.size || "";
     filterButton.classList.toggle("customized", view.filters.size > 0);
     chips.replaceChildren();
-    for (const [key, value] of view.filters) {
-      const label = t(titles.get(key)) + " · " + value;
-      const chip = actionButton("Remove", () => {
-        selects.get(key).value = "";
-        view.filters.delete(key);
-        updateFilters();
-        refresh();
-        filterButton.focus({preventScroll: true});
-      });
-      chip.title = t("Remove") + " · " + label;
-      chip.setAttribute("aria-label", chip.title);
-      chip.replaceChildren(el("span", label), uiIcon("clear"));
-      chips.append(chip);
+    for (const [key, values] of view.filters) {
+      for (const value of values) {
+        const label = t(titles.get(key)) + " · " + value;
+        const chip = actionButton("Remove", () => {
+          apply(key, values.filter(item => item !== value));
+          filterButton.focus({preventScroll: true});
+        });
+        chip.title = t("Remove") + " · " + label;
+        chip.setAttribute("aria-label", chip.title);
+        chip.replaceChildren(el("span", label), uiIcon("clear"));
+        chips.append(chip);
+      }
     }
   }
-  for (const key of keys) {
-    const label = el("label", t(titles.get(key)));
-    const select = el("select");
-    select.dataset.filter = key;
-    select.add(new Option(t("All"), ""));
-    const values = new Set(rows.flatMap(row => filterValues(valueOf(row, key))));
-    if (view.filters.has(key)) values.add(view.filters.get(key));
-    for (const value of [...values].sort()) select.add(new Option(value, value));
-    select.value = view.filters.get(key) || "";
-    select.onchange = () => {
-      if (select.value) view.filters.set(key, select.value);
-      else view.filters.delete(key);
-      updateFilters();
-      refresh();
-    };
-    selects.set(key, select);
-    label.append(select);
-    filterList.append(label);
+  function apply(key, values) {
+    closeListTool();
+    if (values.length) view.filters.set(key, values);
+    else view.filters.delete(key);
+    saveTableView(view);
+    updateFilters();
+    refresh();
   }
+  function showFields() {
+    filterList.className = "filter-list";
+    filterList.replaceChildren();
+    for (const key of keys) {
+      const field = actionButton(titles.get(key), () => {
+        const rows = controls.getRows(key);
+        const choose = value => {
+          apply(key, value);
+          filterButton.focus({preventScroll: true});
+        };
+        const back = actionButton(titles.get(key), showFields);
+        back.prepend(uiIcon("arrow"));
+        const all = actionButton("All", () => choose([]));
+        all.append(` (${rows.length.toLocaleString(language)})`);
+        const heading = el("div", null, "filter-back");
+        heading.append(back, all);
+        const content = el("div", null, "filter-distribution");
+        filterList.className = "filter-detail";
+        filterList.replaceChildren(heading, content);
+        drawDistribution(content, rows, key, valueOf, view.filters.get(key), choose);
+      });
+      field.append(el("span", view.filters.get(key)?.join(", ") || t("All")), uiIcon("arrow"));
+      filterList.append(field);
+    }
+    positionListTool();
+    filterList.firstElementChild?.focus({preventScroll: true});
+  }
+  filterButton.addEventListener("click", () => {
+    if (filterButton.getAttribute("aria-expanded") === "true") showFields();
+  });
   updateFilters();
+  const picker = el("div", null, "column-picker");
   const columns = el("div", null, "column-list");
+  const search = el("input");
+  search.type = "search";
+  search.placeholder = t("Search columns");
+  search.setAttribute("aria-label", search.placeholder);
+  const empty = el("div", t("No matching columns"), "empty-list");
+  empty.hidden = true;
+  picker.append(search, columns, empty);
+  const queue = fields.some(([key]) => key === "queue_id");
+  search.oninput = () => {
+    const query = search.value.trim();
+    const normalized = query.toLowerCase().replace(/[ _-]/g, "");
+    for (const label of columns.querySelectorAll("label")) {
+      const key = label.querySelector("input").dataset.column;
+      const text = `${label.textContent} ${key} ${queue ? queueFormats[key] || "" : ""}`;
+      label.hidden = query.startsWith("%") ? !text.includes(query) :
+        !text.toLowerCase().replace(/[ _-]/g, "").includes(normalized);
+    }
+    for (const group of columns.children) group.hidden = !group.querySelector("label:not([hidden])");
+    empty.hidden = !!columns.querySelector("label:not([hidden])");
+  };
   const auto = actionButton("Auto fit", () => {
     delete view.selectedColumns;
+    if (!view.visible.has(view.sort)) view.sort = "";
+    saveTableView(view);
     columnButton.classList.remove("customized");
     auto.disabled = true;
     refresh();
   });
-  const columnButton = listTool(choices, "Columns", "columns", columns, auto);
+  const columnButton = listTool(choices, "Columns", "columns", picker, auto);
+  columnButton.nextElementSibling.querySelector("strong").append(el("span", null, "column-count"));
+  columnButton.addEventListener("click", () => {
+    if (columnButton.getAttribute("aria-expanded") !== "true") return;
+    search.value = "";
+    search.oninput();
+    columns.scrollTop = 0;
+    positionListTool();
+    if (matchMedia("(pointer: fine)").matches) search.focus({preventScroll:true});
+  });
+  const groups = new Map();
   columnButton.classList.toggle("customized", Boolean(view.selectedColumns));
   auto.disabled = !view.selectedColumns;
   fields.forEach(([key, title], index) => {
@@ -1207,13 +1444,25 @@ function listTools(filters, choices, fields, keys, rows, view, valueOf, refresh,
         Array.from(columns.querySelectorAll(":checked"), input => input.dataset.column),
       );
       if (!box.checked && view.sort === key) view.sort = "";
+      saveTableView(view);
       auto.disabled = false;
       columnButton.classList.add("customized");
       refresh();
     };
-    label.append(box, document.createTextNode(t(title)));
-    columns.append(label);
+    const group = view.visible.has(key) ? "Common columns" : "More columns";
+    if (!groups.has(group)) {
+      const section = el("section");
+      section.append(el("strong", t(group)));
+      columns.append(section);
+      groups.set(group, section);
+    }
+    label.append(box, el("span", t(title)));
+    const format = queue && queueFormats[key];
+    label.title = format ? `${key} · ${format}` : key;
+    if (format) label.append(el("code", format.split(" ")[0]));
+    groups.get(group).append(label);
   });
+  return controls;
 }
 const mainKeys = {
   accounts:["name","organization","description"], users:["name","account","administrator_level"],
@@ -1222,28 +1471,32 @@ const mainKeys = {
   associations:["cluster","account","user","partition"],
 };
 const mainFilters = {
-  accounts:["organization"], users:["account","administrator_level"], nodes:["state","partitions"],
-  partitions:["state"], associations:["cluster","account","user","partition"],
-  jobs:["job_state","user_name","account","partition"],
+  accounts:["organization","name","flags"], users:["account","administrator_level","name","flags"], nodes:["state","partitions","name","features","architecture","reason"],
+  partitions:["state","name","qos.assigned","qos.allowed","qos.deny","qos","flags"], associations:["cluster","account","user","partition","qos"],
+  jobs:["job_state","user_name","account","partition","qos","state_reason","resv_name","group_name","cluster"],
 };
 const extraFields = {
   nodes: [["features","Available features"],["weight","Node weight"],["reason","State reason"]],
-  partitions: [["qos","QoS"]],
   associations: [["id","ID"],["priority","Priority"],["qos","QoS"]],
 };
 function mainFields() {
-  if (current === "jobs") return jobColumns;
-  return [...mainKeys[current].map((k,i)=>[k,columns[current][i]]), ...(extraFields[current] || [])];
+  const [, , group, key] = pages[current];
+  const base = current === "jobs" ? jobColumns :
+    [...mainKeys[current].map((k,i)=>[k,columns[current][i]]), ...(extraFields[current] || [])];
+  return tableFields(base, findOp("GET", key + "/", group), key, data);
 }
 function mainView() {
-  return listView(current,current==="jobs"?jobColumns.slice(0,9).map(f=>f[0]):mainKeys[current]);
+  return listView(current,current==="jobs"?jobColumns.map(f=>f[0]):mainKeys[current]);
 }
 function mainValue(row,key) {
   const i = mainKeys[current]?.indexOf(key) ?? -1;
-  return i < 0 ? jobValue(row,key) : cells(row)[i];
+  return i < 0 ? fieldValue(row,key) : cells(row)[i];
 }
+let mainFilterControls;
 function drawMainTools() {
-  listTools($("#queueFilters"),$("#queueColumns"),mainFields(),mainFilters[current],data,
+  const fields = mainFields();
+  const keys = mainFilters[current].filter(key => fields.some(([name]) => name === key));
+  mainFilterControls = listTools($("#queueFilters"),$("#queueColumns"),fields,keys,
     mainView(), mainValue, render, () => { $("#search").value = ""; });
 }
 const columns = {
@@ -1268,8 +1521,7 @@ function cells(r) {
   if (current === "users")
     return [r.name, r.default?.account, state(r.administrator_level)];
 
-  if (current === "jobs") return jobColumns
-    .map(([key]) => jobText(r, key));
+  if (current === "jobs") return jobColumns.map(([key]) => jobText(r, key));
   if (current === "nodes")
     return [
       r.name,
@@ -1490,6 +1742,7 @@ function openOperation(op) {
   choose(op);
   const suffix = op.path.split("/").slice(3).join("/");
   if (op.method === "POST") {
+    const accounts = listViews.get("associations")?.filters.get("account");
     const seeds = {
       "accounts/": {
         accounts: [{ name: "", description: "", organization: "" }],
@@ -1497,7 +1750,7 @@ function openOperation(op) {
       "users/": { users: [{ name: "" }] },
       "associations/": {
         associations: [
-          { account: listViews.get("associations")?.filters.get("account") || "", user: "", cluster: "" },
+          { account: accounts?.length === 1 ? accounts[0] : "", user: "", cluster: "" },
         ],
       },
       "job/allocate": { job: {} },
@@ -1554,15 +1807,16 @@ function pageControls() {
     }
     const b = actionButton(describe(op).title, () => openOperation(op));
     const submit = op.method === "POST" && /\/job\/submit\/?$/.test(op.path);
+    const saveReservation = op.method === "POST" && resourcePath(op) === "slurm/reservation";
     const query = op.method === "GET" && !describe(op).confirm;
     let icon = query ? "search" : "edit";
     if (submit) icon = "play";
     if (op.method === "DELETE") icon = "remove";
     b.prepend(uiIcon(icon));
-    if (submit) {
+    if (submit || saveReservation) {
       b.classList.add("primary");
       actions.prepend(b);
-    } else if (available.length <= 4 || op === search) {
+    } else if (current === "reservations" || available.length <= 4 || op === search) {
       actions.append(b);
     } else {
       extra.append(b);
@@ -1616,8 +1870,9 @@ function rowActions(row, td) {
       td.append(
         actionButton("Memberships", () => {
           const view = listView("associations", mainKeys.associations);
-          view.filters.set("account", row.name);
+          view.filters.set("account", [row.name]);
           view.search = "";
+          saveTableView(view);
           navigate("associations");
         }),
       );
@@ -1736,15 +1991,16 @@ function buildAccountGroups(accounts, links) {
     return { cluster, roots };
   });
 }
-function renderAccountTree(body, query) {
+function renderAccountTree(body, query, fields) {
   const matches = text => String(text || "").toLowerCase().includes(query);
-  const view=mainView(), org=view.filters.get("organization");
+  const view = mainView();
+  const matchesAccount = item => matchesFilters(view, item.record || {}, mainValue);
   const entries = [];
-  function append(name, depth, key, expandable, columns, actions) {
-    entries.push({ name, depth, key, expandable, columns, actions });
+  function append(name, depth, key, expandable, columns, actions, record) {
+    entries.push({ name, depth, key, expandable, columns, actions, record });
     return !expandable || query || !foldedAccounts.has(key);
   }
-  function paint({name, depth, key, expandable, columns, actions}) {
+  function paint({name, depth, key, expandable, columns, actions, record}) {
     const row = el("tr"), cell = el("td");
     cell.style.paddingInlineStart = (12 + depth * 16) + "px";
     if (expandable) {
@@ -1759,7 +2015,11 @@ function renderAccountTree(body, query) {
       cell.append(toggle);
     } else cell.textContent = name;
     row.append(cell);
-    columns.forEach(value => row.append(el("td",value || "—")));
+    for (const [field] of fields.slice(1)) {
+      const index = mainKeys.accounts.indexOf(field);
+      const value = index > 0 ? columns[index - 1] : jobText(record || {}, field);
+      row.append(el("td", value ?? "—"));
+    }
     const actionsCell = el("td");
     if (actions) actions(actionsCell);
     row.append(actionsCell);
@@ -1769,18 +2029,18 @@ function renderAccountTree(body, query) {
     return [item.name, item.record?.organization, item.record?.description].some(matches)
       || item.members.some(m => matches(m.user) || matches(m.partition));
   }
-  function visible(item, all) { return ((!org || item.record?.organization===org) && (all || matchItem(item))) || item.children.some(child=>visible(child,all)); }
+  function visible(item, all) { return (matchesAccount(item) && (all || matchItem(item))) || item.children.some(child=>visible(child,all)); }
   const siblings = items => sortList([...items],view,(item,k)=>k==="name"?item.name:item.record?.[k]);
   function branch(item, cluster, depth, all) {
     if (!visible(item,all)) return;
     const expanded = append(item.name, depth, JSON.stringify([cluster, item.name]),
       item.children.length || item.members.length,
       [item.record?.organization, item.record?.description],
-      item.record && (td => rowActions(item.record, td)));
+      item.record && (td => rowActions(item.record, td)), item.record);
     if (!expanded) return;
     const subtree = all || matches(item.name);
     for (const child of siblings(item.children)) branch(child, cluster, depth + 1, subtree);
-    for (const m of item.members) if ((!org || org===item.record?.organization) && (subtree || matches(m.user) || matches(m.partition)))
+    for (const m of item.members) if (matchesAccount(item) && (subtree || matches(m.user) || matches(m.partition)))
       append(m.user, depth + 1, "", false, [t("Member"), m.partition], null);
   }
   for (const {cluster, roots} of accountGroups) {
@@ -1841,60 +2101,78 @@ function createPager(wrap, refresh) {
     }
     previous.onclick = () => go(page - 1);
     next.onclick = () => go(page + 1);
-    size.onchange = () => { view.pageSize = Number(size.value); go(1); };
+    size.onchange = () => {
+      view.pageSize = Number(size.value);
+      saveTableView(view);
+      go(1);
+    };
     return rows.slice((page - 1) * pageSize, page * pageSize);
   };
 }
 const mainPage = createPager($("#summaryTable .overflow"), render);
 const filteredLists = new WeakMap();
 function matchingRows(source, view, query, valueOf, matchesQuery) {
-  const criteria = JSON.stringify([query, [...view.filters], view.sort, view.direction, language]);
+  // Keep alternatives available when a column already has a selection.
+  function filterRows(except) {
+    if (!view.filters.has(except)) return rows;
+    return source.filter(row => matchesFilters(view, row, valueOf, except) && (!query || matchesQuery(row)));
+  }
+  const criteria = JSON.stringify([query, [...view.filters], view.sort, view.direction, language,
+    query && view.selectedColumns ? [...view.selectedColumns] : null]);
   const cached = filteredLists.get(view);
-  if (cached?.source === source && cached.criteria === criteria) return cached.rows;
-  const rows = source.filter(row => matchesFilters(view, row, valueOf) && (!query || matchesQuery(row)));
-  sortList(rows, view, valueOf);
-  filteredLists.set(view, { source, criteria, rows });
-  return rows;
+  let rows = cached?.rows;
+  if (cached?.source !== source || cached.criteria !== criteria) {
+    rows = source.filter(row => matchesFilters(view, row, valueOf) && (!query || matchesQuery(row)));
+    sortList(rows, view, valueOf);
+    filteredLists.set(view, { source, criteria, rows });
+  }
+  return {rows, filterRows};
 }
 
 function render() {
   const query = $("#search").value.toLowerCase().trim();
-  const view=mainView(), fields=mainFields();
-  const rows = matchingRows(data, view, query, mainValue, row => cells(row).join(" ").toLowerCase().includes(query));
+  const view = mainView(), fields = renderedFields(mainFilterControls.fields, view);
+  const {rows, filterRows} = matchingRows(data, view, query, mainValue, row =>
+    cells(row).join(" ").toLowerCase().includes(query) ||
+    fields.some(([key]) => String(jobText(row, key)).toLowerCase().includes(query)));
   const header=el("tr");
-  listHeader(header,fields,view,render);
+  listHeader(header, fields, view, render, mainFilterControls, filterRows);
   $("#summaryTable thead").replaceChildren(header);
-  const stats = [
-    [
-      {
-        accounts: t("Total accounts"),
-        users: t("Total users"),
-        jobs: t("Total jobs"),
-        nodes: t("Total nodes"),
-        partitions: t("Total partitions"),
-        associations: t("Total associations"),
-      }[current],
-      data.length,
-    ],
-  ];
-  if (current === "jobs")
-    for (const [key, title] of [
-      ["RUNNING", t("Running")],
-      ["PENDING", t("Pending")],
-    ])
-      stats.push([
-        title,
-        data.filter((r) => state(r.job_state).includes(key)).length,
-      ]);
+  const isQueue = current === "jobs";
+  const totals = {
+    accounts: "Total accounts", users: "Total users", jobs: "Total jobs",
+    nodes: "Total nodes", partitions: "Total partitions", associations: "Total associations",
+  };
+  const stats = [[t(totals[current]), rows.length]];
+  if (isQueue) {
+    // Each shortcut shows how many rows would match after switching states.
+    const jobs = filterRows("job_state");
+    stats[0] = [t("Total jobs"), jobs.length, ""];
+    for (const [key, title] of [["RUNNING", "Running"], ["PENDING", "Pending"]]) {
+      const count = jobs.filter(job => filterValues(job.job_state).includes(key)).length;
+      stats.push([t(title), count, key]);
+    }
+  }
   if (current === "associations")
     stats.push(
-      [t("Account"), new Set(data.map((r) => r.account)).size],
-      [t("User"), new Set(data.map((r) => r.user).filter(Boolean)).size],
+      [t("Account"), new Set(rows.map((r) => r.account)).size],
+      [t("User"), new Set(rows.map((r) => r.user).filter(Boolean)).size],
     );
-  const icons = current === "jobs" ? ["jobs", "play", "clock"] : ["layers", "associations", "shares"];
+  const icons = isQueue ? ["jobs", "play", "clock"] : ["layers", "associations", "shares"];
   $("#metrics").replaceChildren(
-    ...stats.map(([label, n], index) => {
-      const box = el("div", null, "metric");
+    ...stats.map(([label, n, status], index) => {
+      const box = el(isQueue ? "button" : "div", null, "metric");
+      if (isQueue) {
+        const selected = view.filters.get("job_state") || [];
+        const active = status ? selected.length === 1 && selected[0] === status : !selected.length;
+        box.type = "button";
+        box.setAttribute("aria-pressed", String(active));
+        box.setAttribute("aria-controls", "summaryTable");
+        box.onclick = () => {
+          mainFilterControls.apply("job_state", status && !active ? [status] : []);
+          $("#metrics").children[index].focus({preventScroll: true});
+        };
+      }
       box.append(uiIcon(icons[index]));
       box.append(el("span", label));
       box.append(el("strong", n));
@@ -1905,16 +2183,15 @@ function render() {
   const body = $("#summaryTable tbody");
   body.replaceChildren();
   if (current === "accounts" && accountGroups) {
-    $("#count").textContent = renderAccountTree(body, query) + t(" records");
+    $("#count").textContent = renderAccountTree(body, query, fields) + t(" records");
   } else for (const row of mainPage(rows, view, query)) {
     const tr = el("tr");
-    const baseCells = cells(row);
-    fields.forEach(([key], i) => {
-      const value = i < baseCells.length ? baseCells[i] : jobText(row,key);
+    fields.forEach(([key]) => {
+      const value = mainKeys[current]?.includes(key) ? mainValue(row, key) : jobText(row, key);
       const td = el("td");
       if (
-        (current === "jobs" && i === 5) ||
-        (["nodes", "partitions"].includes(current) && i === 1)
+        (current === "jobs" && key === "job_state") ||
+        (["nodes", "partitions"].includes(current) && key === "state")
       ) {
         const badge = el("span", value, "state");
         badge.dataset.state = String(value).split(",")[0];
@@ -2325,7 +2602,7 @@ $("#request").onsubmit = (e) => {
           return;
         }
         taskFeedback(t("Operation completed"), "success");
-        showResult($("#resultView"), result);
+        showResult($("#resultView"), result, false, o);
         if (describe(o).confirm) $("#taskDialog").dataset.changed = "yes";
       }
     } catch (err) {
@@ -2366,17 +2643,19 @@ const recordColumns = {
   wckeys: ["name", "user", "cluster"],
   instances: ["node_name", "cluster", "instance_id", "instance_type"],
   TRES: ["name", "type", "count"],
-  jobs: ["job_id", "name", "account", "partition"],
+  jobs: ["job_id", "name", "user", "account", "partition", "qos", "state.current", "time.elapsed"],
+  shares: ["name", "type", "parent", "partition", "shares", "fairshare", "usage"],
 };
-function showRecords(parent, key, rows, display) {
+function showRecords(parent, key, rows, display, operation) {
   const table=el("table"),head=el("tr"),body=el("tbody");
   const wrap=el("div",null,"overflow");
-  const defaults=recordColumns[key];
-  const extras = ["qos","state","user","cluster","description","flags","priority","start_time","end_time"]
-    .filter(k => !defaults.includes(k) && rows.some(row => jobValue(row,k) != null));
-  const fields=[...defaults,...extras].map(k=>[k,fieldLabel(k)]);
-  const view=parent.closest("#resourceResult") ? listView(current+"/"+key,defaults) :
-    {filters:new Map(),visible:new Set(defaults),search:"",sort:"",direction:1};
+  const queueResult = key === "jobs" && operation?.path.startsWith("/slurm/");
+  const base = queueResult ? jobColumns : recordColumns[key].map(k => [k, fieldLabel(k)]);
+  const defaults = base.map(([name]) => name);
+  const fields = tableFields(base, operation, key, rows);
+  const listId = !operation || parent.closest("#resourceResult") ? `${current}/${key}` :
+    `${current}/${operation.method}/${resourcePath(operation)}/${key}`;
+  const view = listView(listId, defaults);
   const tools=el("div",null,"record-tools");
   const search=el("input"), filters=el("div",null,"record-filters");
   search.type="search"; search.placeholder=t("Search this list"); search.value=view.search;
@@ -2389,14 +2668,21 @@ function showRecords(parent, key, rows, display) {
   controls.append(filters, options);
   tools.append(searchBox, controls, el("div", null, "filter-chips"));
   const filterKeys = ({
-    jobs:["account","partition"], reservations:["partition"], licenses:["LicenseName"],
-    qos:["name"], clusters:["name"], wckeys:["cluster","user"], instances:["cluster","instance_type"], TRES:["type"],
-  })[key];
-  const valueOf=(r,k)=>jobValue(r,k);
-  listTools(filters,options,fields,filterKeys,rows,view,valueOf,paint,()=>{
+    jobs: queueResult ? mainFilters.jobs : ["user","account","partition","qos","state.current","state.reason","cluster","group"],
+    shares:["name","type","parent","partition","cluster"],
+    reservations:["partition","name","accounts","users","flags"], licenses:["LicenseName","Remote"],
+    qos:["name","flags","priority"], clusters:["name","flags","rpc_version"], wckeys:["cluster","user","name","flags"],
+    instances:["cluster","instance_type","node_name"], TRES:["type","name"],
+  })[key].filter(k => fields.some(([name]) => name === k));
+  const valueOf=(r,k)=>fieldValue(r,k);
+  const filterControls = listTools(filters,options,fields,filterKeys,view,valueOf,paint,()=>{
     search.value=view.search="";
   });
-  search.oninput=()=>{view.search=search.value;paint();};
+  search.oninput = () => {
+    view.search = search.value;
+    saveTableView(view);
+    paint();
+  };
   table.createTHead().append(head);
   table.append(body); wrap.append(table); parent.append(tools,wrap);
   const qosList = current === "qos" && key === "qos" && parent.closest("#resourceResult");
@@ -2406,11 +2692,12 @@ function showRecords(parent, key, rows, display) {
   const recordPage = createPager(wrap, paint);
   function paint() {
     body.replaceChildren();
-    listHeader(head,fields,view,paint);
-    const keys=fields.map(([k])=>k);
+    const shown = renderedFields(fields, view);
+    const keys = shown.map(([k]) => k);
     const query=view.search.toLowerCase().trim();
-    const visible = matchingRows(rows, view, query, valueOf, row =>
+    const {rows: visible, filterRows} = matchingRows(rows, view, query, valueOf, row =>
       fields.some(([k]) => String(valueOf(row, k) ?? "").toLowerCase().includes(query)));
+    listHeader(head, shown, view, paint, filterControls, filterRows);
     if(!visible.length) {
       const empty=body.insertRow().insertCell(); empty.colSpan=keys.length+1;
       empty.className = "empty-list";
@@ -2418,15 +2705,7 @@ function showRecords(parent, key, rows, display) {
     }
     for(const record of recordPage(visible, view, query)) {
       const tr = el("tr");
-      for (const k of keys) {
-        const v = record[k];
-        const text = Array.isArray(v)
-          ? v.join(", ")
-          : typeof v === "object" && v !== null
-            ? number(v)
-            : v;
-        tr.append(el("td", text ?? "—"));
-      }
+      for (const k of keys) tr.append(el("td", jobText(record, k)));
       const td = el("td"),
         detail = el("tr"),
         cell = el("td");
@@ -2481,12 +2760,12 @@ function showRecords(parent, key, rows, display) {
       tr.append(td);
       body.append(tr, detail);
     }
-    fitColumns(table, fields, view, options);
+    fitColumns(table, shown, view, options);
   }
   paint();
 }
 function fieldLabel(key) {
-  if (deepTranslation) return apiField(key);
+  if (deepTranslation) return key.split(".").map(apiField).join(" · ");
   const names = {
     name: "Name",
     description: "Description",
@@ -2494,6 +2773,10 @@ function fieldLabel(key) {
     account: "Account",
     cluster: "Cluster",
     job_id: "Job ID",
+    "state.current": "State",
+    "time.elapsed": "Time used",
+    fairshare: "Fair share",
+    qos: "QoS",
     partition: "Partitions",
     node_list: "Node",
     priority: "Priority",
@@ -2512,10 +2795,17 @@ function fieldLabel(key) {
   };
   return names[key] ? t(names[key]) : key;
 }
-function showResult(target, result, recordDetails = false) {
+function showResult(target, result, recordDetails = false, operation) {
   target.replaceChildren();
   function display(parent, key, value, depth, isField = true) {
     const fieldName = isField ? apiField(key) : key;
+    if (depth === 0 && key === "shares" && Array.isArray(value?.shares)) {
+      showRecords(parent, key, value.shares, display, operation);
+      for (const [name, detail] of Object.entries(value)) {
+        if (name !== "shares") display(parent, name, detail, 0);
+      }
+      return;
+    }
     if (recordDetails && depth === 0 && ["jobs", "nodes", "clusters", "qos"].includes(key) && Array.isArray(value)) {
       if (!value.length) parent.append(el("p", t("No records returned")));
       for (const item of value) {
@@ -2530,7 +2820,7 @@ function showResult(target, result, recordDetails = false) {
       Array.isArray(value) &&
       value.every((r) => r && typeof r === "object")
     ) {
-      showRecords(parent, key, value, display);
+      showRecords(parent, key, value, display, operation);
       return;
     }
     if (value === null || typeof value !== "object") {
@@ -2569,6 +2859,10 @@ function showResult(target, result, recordDetails = false) {
       expand();
       box.open = true;
     }
+  }
+  if (current === "instances" && target.id === "resourceResult" && !result?.instances &&
+      result?.warnings?.length && !result.errors?.length) {
+    showRecords(target, "instances", [], display, operation);
   }
   for (const [k, v] of Object.entries(result || {}))
     if (
@@ -2640,7 +2934,7 @@ async function suggest(input, list, key) {
 }
 
 function enhanceInput(input) {
-  if (input.closest(".clear-field") || input.readOnly ||
+  if (input === intervalInput || input.closest(".clear-field") || input.readOnly ||
       !(input.tagName === "TEXTAREA" || ["text", "password", "url", "search", "number"].includes(input.type))) return;
   const wrap = el("span", null, "clear-field");
   input.before(wrap);
@@ -2685,6 +2979,15 @@ migrateProfile();
 applyPreferences();
 disconnect();
 const settings = await client.settings();
+if (settings?.desktop) {
+  const runtime = import("/wails/runtime.js");
+  document.addEventListener("click", event => {
+    const anchor = event.target.closest('a[target="_blank"]');
+    if (!anchor || !["http:", "https:"].includes(anchor.protocol)) return;
+    event.preventDefault();
+    runtime.then(({ Browser }) => Browser.OpenURL(anchor.href)).catch(error => message(error.message, "error"));
+  });
+}
 if (settings?.version) $("#panelVersion").textContent = settings.version;
 forwarding = settings?.forwarding === true;
 preset = settings?.endpoint || "";

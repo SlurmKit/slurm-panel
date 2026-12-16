@@ -163,8 +163,9 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			replyJSON(w, http.StatusOK, struct {
 				Endpoint   string `json:"endpoint"`
 				Forwarding bool   `json:"forwarding"`
+				Desktop    bool   `json:"desktop,omitempty"`
 				Version    string `json:"version"`
-			}{Endpoint: h.config.Endpoint, Forwarding: true, Version: slurmpanel.Version()})
+			}{Endpoint: h.config.Endpoint, Forwarding: true, Desktop: h.config.Desktop, Version: slurmpanel.Version()})
 			return
 		}
 		if serveAsset(w, r.URL.Path) {
