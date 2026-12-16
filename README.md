@@ -6,16 +6,16 @@ Slurm Panel is a modern desktop and web dashboard for [Slurm Workload Manager](h
 
 [Features](#features) · [Demo](#demo) · [Quickstart](#quickstart) · [Documentation](#documentation) · [简体中文](README.zh-CN.md)
 
-## Downloads · v0.2.0
+## Downloads · v0.2.1
 
 | Platform | Packages and images |
 | --- | --- |
-| Windows | [x64 (.exe)](https://github.com/SlurmKit/slurm-panel/releases/download/v0.2.0/slurm-panel-desktop-v0.2.0-windows-amd64.exe) |
-| macOS | [Apple Silicon (.zip)](https://github.com/SlurmKit/slurm-panel/releases/download/v0.2.0/slurm-panel-desktop-v0.2.0-macos-arm64.zip) · [Intel (.zip)](https://github.com/SlurmKit/slurm-panel/releases/download/v0.2.0/slurm-panel-desktop-v0.2.0-macos-amd64.zip) |
-| Linux | [amd64 (.deb)](https://github.com/SlurmKit/slurm-panel/releases/download/v0.2.0/slurm-panel-desktop-v0.2.0-linux-amd64.deb) · [arm64 (.deb)](https://github.com/SlurmKit/slurm-panel/releases/download/v0.2.0/slurm-panel-desktop-v0.2.0-linux-arm64.deb) |
-| Offline Docker image | [Linux amd64 (.tar.gz)](https://github.com/SlurmKit/slurm-panel/releases/download/v0.2.0/slurm-panel-v0.2.0-linux-amd64.tar.gz) |
+| Windows | [x64 (.exe)](https://github.com/SlurmKit/slurm-panel/releases/download/v0.2.1/slurm-panel-desktop-v0.2.1-windows-amd64.exe) |
+| macOS | [Apple Silicon (.zip)](https://github.com/SlurmKit/slurm-panel/releases/download/v0.2.1/slurm-panel-desktop-v0.2.1-macos-arm64.zip) · [Intel (.zip)](https://github.com/SlurmKit/slurm-panel/releases/download/v0.2.1/slurm-panel-desktop-v0.2.1-macos-amd64.zip) |
+| Linux | [amd64 (.deb)](https://github.com/SlurmKit/slurm-panel/releases/download/v0.2.1/slurm-panel-desktop-v0.2.1-linux-amd64.deb) · [arm64 (.deb)](https://github.com/SlurmKit/slurm-panel/releases/download/v0.2.1/slurm-panel-desktop-v0.2.1-linux-arm64.deb) |
+| Offline Docker image | [Linux amd64 (.tar.gz)](https://github.com/SlurmKit/slurm-panel/releases/download/v0.2.1/slurm-panel-v0.2.1-linux-amd64.tar.gz) |
 
-[Release notes and SHA-256 checksums](https://github.com/SlurmKit/slurm-panel/releases/tag/v0.2.0) · [All releases](https://github.com/SlurmKit/slurm-panel/releases)
+[Release notes and SHA-256 checksums](https://github.com/SlurmKit/slurm-panel/releases/tag/v0.2.1) · [All releases](https://github.com/SlurmKit/slurm-panel/releases)
 
 | Web · Cluster overview | Desktop · Job submission |
 | :---: | :---: |

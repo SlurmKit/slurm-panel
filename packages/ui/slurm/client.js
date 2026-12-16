@@ -103,6 +103,7 @@ export function createSlurmClient(hostUrl, fetchRequest = fetch) {
         (!details.length && !auth ? " · " + response.statusText : ""));
       error.status = response.status;
       error.result = result;
+      error.connectionExpired = response.status === 410 && response.headers.get("X-Panel-Connection-Expired") === "1";
       if (isPermissionDenied(error)) {
         const detail = response.status === 403 ? status : t("Insufficient permission") + ` (HTTP ${response.status})`;
         error.message = [detail, t("Switch to a connection with access to this operation."), ...details].join("\n");
@@ -113,10 +114,26 @@ export function createSlurmClient(hostUrl, fetchRequest = fetch) {
   }
 
   // Only explicit reads are retryable. Slurm also uses GET for requeue and reconfigure.
+  const reconnecting = new WeakMap();
   async function read(target, path) {
+    const previousId = target?.id;
     try {
       return await request(target, path);
     } catch (error) {
+      if (previousId && error.connectionExpired) {
+        // Concurrent reads can receive a delayed 410 for an already replaced ID.
+        if (target.id === previousId) {
+          let pending = reconnecting.get(target);
+          if (!pending) {
+            pending = connect(target.endpoint, target.token, true)
+              .then(fresh => { target.id = fresh.id; })
+              .finally(() => reconnecting.delete(target));
+            reconnecting.set(target, pending);
+          }
+          await pending;
+        }
+        return request(target, path);
+      }
       if (error.status !== 401 || !target.token) throw error;
       await new Promise(resolve => setTimeout(resolve, 350));
       return request(target, path);

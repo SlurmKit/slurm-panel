@@ -8,6 +8,8 @@ On **Home**, choose **Connect to cluster** to get started. After connecting, sel
 
 Select the gear in the lower-left corner to open Settings (`#/settings`) and change the theme and language. The panel remembers both on this device.
 
+Enable **Compact layout** in Settings to reduce spacing throughout the panel. The preference is saved in this browser.
+
 Enable **Deep translation** to display Slurm API field names in the interface language. Hover over a translated field to see its original key. This option is off by default and uses a local dictionary.
 
 ## Connections and credentials
@@ -27,6 +29,8 @@ Use the shield icon to check permissions and the pencil to edit a connection. **
 Workspace links use `#/clusters/<cluster-id>/keys/<key-id>/<page>`. The IDs are random and local to the browser profile. A bookmarked link can reopen a saved connection after verification. An address-only record requires you to enter a token. The URL never includes the JWT.
 
 Drag the sidebar divider to resize it. Double-click to reset. With the divider focused, use the arrow keys to resize or Enter to reset.
+
+Opening the home page automatically signs in with the last account used, or the only saved account, when its token is remembered. Disconnecting pauses automatic sign-in until the next manual login.
 
 ## API versions
 

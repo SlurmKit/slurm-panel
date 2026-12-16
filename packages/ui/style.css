@@ -432,6 +432,19 @@ main:has(#panel:not([hidden])) {
   flex: 1 0 0;
   min-height: min-content;
 }
+.list-pager {
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap;
+  gap: 4px 12px; padding: 6px 12px; border-top: 1px solid var(--line);
+  color: var(--muted); font-size: 13px;
+}
+.list-pager label, .pager-navigation { display: inline-flex; align-items: center; gap: 8px; }
+.list-pager select { width: auto; padding: 4px 10px; }
+.pager-navigation { margin-inline-start: auto; gap: 4px; }
+.pager-navigation .pager-step { width: 36px; padding: 0; }
+.pager-step .icon { width: 16px; height: 16px; }
+.pager-step[data-step="-1"] .icon { transform: rotate(180deg); }
+.pager-step:disabled { opacity: .4; }
+.page-number { min-width: 5ch; text-align: center; font-variant-numeric: tabular-nums; }
 #summaryTable .overflow {
   flex: 1 1 0;
   min-height: 6rem;
@@ -929,7 +942,7 @@ dialog input {
   .panel-info a { font-size: 13px; }
 }
 #translationHint { display: block; margin-top: 4px; font-size: 13px; color: var(--muted); }
-#deepTranslation {
+#preferences input[role="switch"] {
   appearance: none;
   display: grid;
   align-items: center;
@@ -940,17 +953,17 @@ dialog input {
   border-radius: 16px;
   background: var(--field);
 }
-#deepTranslation::before {
+#preferences input[role="switch"]::before {
   content: "";
   width: 16px;
   height: 16px;
   border-radius: 50%;
   background: var(--muted);
 }
-#deepTranslation:checked { background: var(--blue); border-color: var(--blue); }
-#deepTranslation:checked::before { transform: translateX(16px); background: var(--surface); }
+#preferences input[role="switch"]:checked { background: var(--blue); border-color: var(--blue); }
+#preferences input[role="switch"]:checked::before { transform: translateX(16px); background: var(--surface); }
 @media (prefers-reduced-motion: no-preference) {
-  #deepTranslation::before { transition: transform .15s ease; }
+  #preferences input[role="switch"]::before { transition: transform .15s ease; }
 }
 .command-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .command-heading select { padding: 4px 8px; }
@@ -1300,7 +1313,7 @@ aside button {
 .clear-field > :is(:placeholder-shown,:read-only,:disabled) + .clear-input { visibility: hidden; }
 
 #startup { display: none; }
-body[data-starting] > :is(header, aside, main) { display: none; }
+body[data-starting] > :is(header, aside, main, #sidebarHandle) { visibility: hidden; }
 body[data-starting] > #startup {
   display: block;
   position: fixed;
@@ -1450,7 +1463,7 @@ th[aria-sort="descending"] button::after { content: "↓"; opacity: 1; }
 .record-tools { margin: 4px 0 10px; }
 .record-tools .list-tools { margin-inline-start: auto; }
 .list-tools { display: flex; align-items: center; gap: 8px; }
-.list-toggle, .filter-chips button {
+.list-toggle, .filter-chips button, .pager-step, .list-pager select {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1465,7 +1478,7 @@ th[aria-sort="descending"] button::after { content: "↓"; opacity: 1; }
   white-space: nowrap;
 }
 .list-toggle .icon { width: 17px; height: 17px; }
-.list-toggle:hover, .list-popup-heading button:enabled:hover, .column-list label:not(:has(:disabled)):hover {
+.list-toggle:hover, .pager-step:enabled:hover, .list-popup-heading button:enabled:hover, .column-list label:not(:has(:disabled)):hover {
   background: var(--hover);
 }
 .list-toggle:is(.customized, [aria-expanded=true]), .filter-chips button {
@@ -1626,4 +1639,38 @@ th[aria-sort="descending"] button::after { content: "↓"; opacity: 1; }
   .home-stats .metric span { font-size: 14px; }
   .home-stats small { margin: 0; }
   .home-links button { gap: 12px; padding: 15px; }
+}
+
+/* Panel-wide density preference, shared by the web and desktop interfaces. */
+html.compact {
+  main { padding: 10px clamp(10px, 1.5vw, 20px); }
+  section, #home, #detailPage { margin-block-start: 6px; }
+  h1 { font-size: 21px; }
+  aside nav button { height: 33px; min-height: 0; }
+  .nav-group + .nav-group .group { margin-top: 7px; }
+  #home h2, #preferences h2 { margin-block: 16px 7px; }
+  .home-welcome { padding-block: 16px; }
+  .home-welcome .icon { width: 48px; height: 48px; padding: 10px; }
+  .home-links button, .profile-row, .credentials { padding-block: 10px; }
+  #connect, #preferences { --inset: clamp(12px, 2vw, 20px); margin-block: 10px; }
+  #preferences label, .panel-info > div { padding-block: 9px; }
+  #login, .connection-actions, .connect-controls { margin-top: 10px; gap: 8px; }
+  .credential-field + .credential-field { margin-top: 12px; }
+  .credential-input input { height: 38px; }
+  .connection-options summary { min-height: 44px; padding-block: 7px; }
+  .resource-tabs, #detailPageTitle { margin-block: 6px 8px; }
+  #metrics { gap: 8px; margin-bottom: 8px; }
+  .metric { padding: 8px 12px; gap: 2px 8px; }
+  .metric .icon { height: 32px; width: 32px; padding: 7px; }
+  .toolbar { padding: 7px 12px; gap: 5px 8px; }
+  .resource-tabs button, .list-toggle, .pager-step { min-height: 30px; padding-block: 3px; }
+  .list-pager { padding-block: 3px; }
+  .list-pager select { min-height: 30px; }
+  th, td { padding-block: 4px; }
+  td button { padding-block: 2px; }
+  .record-view details > summary { padding-block: 4px; }
+  #taskDialog .heading, #request footer, #taskScroll { padding-block: 8px; }
+  .schema-fields, #taskScroll .job-edit-fields { gap: 6px 8px; }
+  #bodyFields .schema-fields > fieldset { padding-block: 4px 6px; }
+  input:not([type="checkbox"]), select, textarea { padding-block: 5px; }
 }

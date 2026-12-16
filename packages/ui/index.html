@@ -3,6 +3,8 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <script src="./components/initial-theme.js" blocking="render"></script>
     <title>Slurm Panel · Cluster management</title>
     <link rel="icon" type="image/png" sizes="48x48" href="./favicon.png" />
     <link rel="apple-touch-icon" href="./icon.png" />
@@ -220,6 +222,9 @@
               <option value="system" data-text="System">System</option>
             </select>
           </label>
+          <label><span id="compactLabel" data-text="Compact layout">Compact layout</span>
+            <input id="compactLayout" type="checkbox" role="switch" aria-labelledby="compactLabel">
+          </label>
           <label><span data-text="Language">Language</span>
             <select id="language">
               <option value="en">English</option>
@@ -395,6 +400,24 @@
               <tbody></tbody>
             </table>
           </div>
+          <template id="listPagerTemplate">
+            <div class="list-pager" hidden>
+              <label><span data-text="Rows per page">Rows per page</span>
+                <select>
+                  <option>25</option><option selected>50</option><option>100</option>
+                </select>
+              </label>
+              <div class="pager-navigation">
+                <button type="button" data-step="-1" class="pager-step" aria-label="Previous page" data-aria-label="Previous page" title="Previous page" data-title="Previous page">
+                  <svg class="icon" aria-hidden="true"><use href="#i-arrow"></use></svg>
+                </button>
+                <span class="page-number" aria-live="polite"></span>
+                <button type="button" data-step="1" class="pager-step" aria-label="Next page" data-aria-label="Next page" title="Next page" data-title="Next page">
+                  <svg class="icon" aria-hidden="true"><use href="#i-arrow"></use></svg>
+                </button>
+              </div>
+            </div>
+          </template>
         </div>
       </section>
       <section id="detailPage" hidden>

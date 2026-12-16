@@ -270,6 +270,7 @@ func (h *handler) connect(w http.ResponseWriter, r *http.Request) {
 func (h *handler) forward(w http.ResponseWriter, r *http.Request) {
 	target, ok := h.connections.get(r.Header.Get("X-Panel-Connection"))
 	if !ok {
+		w.Header().Set("X-Panel-Connection-Expired", "1")
 		replyError(w, http.StatusGone, "Connection expired. Reconnect to the cluster.")
 		return
 	}

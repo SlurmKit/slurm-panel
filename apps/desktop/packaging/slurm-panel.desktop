@@ -3,6 +3,7 @@ Type=Application
 Name=Slurm Panel
 Comment=Manage Slurm clusters
 Exec=slurm-panel-desktop
+StartupWMClass=slurm-panel
 Icon=slurm-panel
 Terminal=false
 Categories=System;Monitor;

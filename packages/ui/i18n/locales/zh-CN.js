@@ -1,4 +1,7 @@
 export default {
+  "Rows per page": "每页条数",
+  "Previous page": "上一页",
+  "Next page": "下一页",
   "Specify NodeName and set State to CLOUD, FUTURE or EXTERNAL.": "请指定 NodeName，并将 State 设为 CLOUD、FUTURE 或 EXTERNAL。",
   "A heterogeneous job can have at most 128 components.": "异构作业最多允许 128 个组件。",
   "Remove the script for an external job.": "外部作业需要移除批处理脚本。",
@@ -29,6 +32,7 @@ export default {
   "About Slurm Panel": "关于 Slurm Panel",
   "Version": "版本",
   "Git repository": "Git 仓库",
+  "Compact layout": "紧凑布局",
   "Deep translation": "深度翻译",
   "Localize Slurm API field names in forms and results.": "按界面语言显示表单和查询结果中的 Slurm API 字段名。",
   "Settings": "设置",

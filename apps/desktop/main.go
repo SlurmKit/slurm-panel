@@ -30,7 +30,8 @@ func main() {
 			Handler:        handler,
 			DisableLogging: true,
 		},
-		Mac: application.MacOptions{ApplicationShouldTerminateAfterLastWindowClosed: true},
+		Linux: application.LinuxOptions{ApplicationID: "io.slurmkit.panel", ProgramName: "slurm-panel"},
+		Mac:   application.MacOptions{ApplicationShouldTerminateAfterLastWindowClosed: true},
 	})
 	app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Title:                      "Slurm Panel",

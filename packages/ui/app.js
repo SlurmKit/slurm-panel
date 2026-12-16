@@ -118,15 +118,14 @@ function applyPreferences() {
   $("#copy-command").textContent = t("Copy command");
   updateMode();
 }
-const savedTheme = preference("theme", "light");
-$("#theme").value = ["light", "dark", "system"].includes(savedTheme)
-  ? savedTheme
-  : "light";
+$("#theme").value = document.documentElement.dataset.theme || "light";
 setDeepTranslation(preference("deepTranslation", "false") === "true");
 $("#deepTranslation").checked = deepTranslation;
-for (const key of ["theme", "language", "deepTranslation"]) {
+$("#compactLayout").checked = preference("compactLayout", "false") === "true";
+document.documentElement.classList.toggle("compact", $("#compactLayout").checked);
+for (const key of ["theme", "language", "deepTranslation", "compactLayout"]) {
   $("#" + key).onchange = (event) => {
-    const value = key === "deepTranslation" ? event.target.checked : event.target.value;
+    const value = event.target.type === "checkbox" ? event.target.checked : event.target.value;
     try {
       localStorage.setItem("slurm-panel." + key, value);
     } catch {
@@ -136,7 +135,10 @@ for (const key of ["theme", "language", "deepTranslation"]) {
       setLanguage(value);
       applyPreferences();
     } else if (key === "deepTranslation") setDeepTranslation(value);
-    else document.documentElement.dataset.theme = value;
+    else if (key === "compactLayout") {
+      document.documentElement.classList.toggle("compact", value);
+      scheduleColumnLayout();
+    } else document.documentElement.dataset.theme = value;
   };
 }
 const link = new URLSearchParams(location.search);
@@ -251,7 +253,14 @@ function saveSession() {
     return false;
   }
 }
-async function restoreSession(route) {
+function markLastLogin(key) {
+  try {
+    localStorage.setItem("slurm-panel.lastLogin", key);
+  } catch {
+    /* Automatic login requires persistent profile storage. */
+  }
+}
+async function restoreSession(route, autoLogin = false) {
   let saved;
   try {
     if (performance.getEntriesByType("navigation")[0]?.type === "reload")
@@ -262,13 +271,24 @@ async function restoreSession(route) {
   } catch {
     saved = null;
   }
-  if (location.hash.startsWith("#/") && !["#/profiles", "#/settings"].includes(location.hash) && !route) {
+  if (location.hash.startsWith("#/") && !["#/home", "#/profiles", "#/settings"].includes(location.hash) && !route) {
     clearSession();
     loadProfile(null);
     message(t("Invalid connection link."), "error");
     return;
   }
-  if (route && !sameProfile(saved, route)) saved = profiles().find(item => sameProfile(item, route));
+  const lastLogin = preference("lastLogin", "");
+  if (route && !sameProfile(saved, route)) {
+    saved = profiles().find(item => sameProfile(item, route));
+    if (lastLogin === "signed-out") {
+      clearSession();
+      loadProfile(saved);
+      return;
+    }
+  } else if (autoLogin && !saved && !route && lastLogin !== "signed-out") {
+    const accounts = profiles();
+    saved = accounts.find(item => item.key === lastLogin) || (accounts.length === 1 ? accounts[0] : null);
+  }
   if (!saved?.token) {
     clearSession();
     if (route) {
@@ -279,7 +299,7 @@ async function restoreSession(route) {
   }
   $("#startup").textContent = t("Restoring connection…");
   loadActiveProfile(saved);
-  await checkConnection(true, route?.page || saved.page, saved);
+  await checkConnection(true, route?.page || saved.page || "home", saved);
 }
 function rememberConnection(target) {
   const rememberAddress = $("#rememberAddress").checked;
@@ -559,11 +579,11 @@ async function checkConnection(login, resumePage = null, restored = null) {
     addEndpointChoice(endpoint);
     applyAccess(doc, ops, target.access);
     const storageMessage = restored ? "" : rememberConnection(target);
+    if (!restored || !preference("lastLogin", "")) markLastLogin(target.key);
     autofilledFor = "";
     $("#token").value = "";
     $("#status").textContent = t("Connected");
     $("#status").className = "online";
-    delete document.body.dataset.starting;
     let route = readRoute(location.hash, pages);
     const page = availablePage(resumePage) || availablePage(previousPage) ||
         availablePage(requestedPage) ||
@@ -758,6 +778,7 @@ function loadActiveProfile(active) {
   $("#rememberToken").checked = Boolean(saved?.token);
 }
 $("#disconnectCluster").onclick = () => {
+  markLastLogin("signed-out");
   clearSession();
   disconnect();
   openProfiles(false);
@@ -1687,7 +1708,12 @@ function buildAccountGroups(accounts, links) {
 function renderAccountTree(body, query) {
   const matches = text => String(text || "").toLowerCase().includes(query);
   const view=mainView(), org=view.filters.get("organization");
+  const entries = [];
   function append(name, depth, key, expandable, columns, actions) {
+    entries.push({ name, depth, key, expandable, columns, actions });
+    return !expandable || query || !foldedAccounts.has(key);
+  }
+  function paint({name, depth, key, expandable, columns, actions}) {
     const row = el("tr"), cell = el("td");
     cell.style.paddingInlineStart = (12 + depth * 16) + "px";
     if (expandable) {
@@ -1707,7 +1733,6 @@ function renderAccountTree(body, query) {
     if (actions) actions(actionsCell);
     row.append(actionsCell);
     body.append(row);
-    return !expandable || query || !foldedAccounts.has(key);
   }
   function matchItem(item) {
     return [item.name, item.record?.organization, item.record?.description].some(matches)
@@ -1734,12 +1759,77 @@ function renderAccountTree(body, query) {
       for (const item of siblings(roots)) branch(item, cluster, 1, all);
     }
   }
+  const items = mainPage(entries, view, query);
+  // Repeat ancestor headings when a page starts inside an expanded branch.
+  if (items.length && items[0].depth) {
+    const parents = [];
+    let depth = items[0].depth;
+    for (let i = entries.indexOf(items[0]) - 1; i >= 0 && depth; i--) {
+      if (entries[i].depth < depth) {
+        parents.unshift(entries[i]);
+        depth = entries[i].depth;
+      }
+    }
+    parents.forEach(paint);
+  }
+  items.forEach(paint);
+  return entries.length;
 }
+function createPager(wrap, refresh) {
+  const pager = $("#listPagerTemplate").content.firstElementChild.cloneNode(true);
+  wrap.after(pager);
+  const size = pager.querySelector("select");
+  const [previous, next] = pager.querySelectorAll(".pager-step");
+  const number = pager.querySelector(".page-number");
+  return (rows, view, query) => {
+    const criteria = JSON.stringify([query, [...view.filters], view.sort, view.direction, language]);
+    if (view.pageCriteria !== criteria) {
+      view.pageCriteria = criteria;
+      view.page = 1;
+      wrap.scrollTop = 0;
+    }
+    const pageSize = view.pageSize || 50;
+    const pages = Math.max(1, Math.ceil(rows.length / pageSize));
+    const page = Math.min(view.page || 1, pages);
+    if (rows.length) view.page = page;
+    // After selecting a larger page, keep the size control available.
+    pager.hidden = pages === 1 && (!view.pageSize || rows.length <= Number(size.options[0].value));
+    size.value = String(pageSize);
+    number.textContent = page + " / " + pages;
+    previous.disabled = page === 1;
+    next.disabled = page === pages;
+    pager.querySelector("[data-text]").textContent = t("Rows per page");
+    for (const button of [previous, next]) {
+      button.title = t(button.dataset.title);
+      button.setAttribute("aria-label", button.title);
+    }
+    function go(pageNumber) {
+      view.page = pageNumber;
+      wrap.scrollTop = 0;
+      refresh();
+    }
+    previous.onclick = () => go(page - 1);
+    next.onclick = () => go(page + 1);
+    size.onchange = () => { view.pageSize = Number(size.value); go(1); };
+    return rows.slice((page - 1) * pageSize, page * pageSize);
+  };
+}
+const mainPage = createPager($("#summaryTable .overflow"), render);
+const filteredLists = new WeakMap();
+function matchingRows(source, view, query, valueOf, matchesQuery) {
+  const criteria = JSON.stringify([query, [...view.filters], view.sort, view.direction, language]);
+  const cached = filteredLists.get(view);
+  if (cached?.source === source && cached.criteria === criteria) return cached.rows;
+  const rows = source.filter(row => matchesFilters(view, row, valueOf) && (!query || matchesQuery(row)));
+  sortList(rows, view, valueOf);
+  filteredLists.set(view, { source, criteria, rows });
+  return rows;
+}
+
 function render() {
   const query = $("#search").value.toLowerCase().trim();
   const view=mainView(), fields=mainFields();
-  const rows = data.filter(r => matchesFilters(view,r,mainValue) && cells(r).join(" ").toLowerCase().includes(query));
-  sortList(rows,view,mainValue);
+  const rows = matchingRows(data, view, query, mainValue, row => cells(row).join(" ").toLowerCase().includes(query));
   const header=el("tr");
   listHeader(header,fields,view,render);
   $("#summaryTable thead").replaceChildren(header);
@@ -1784,9 +1874,8 @@ function render() {
   const body = $("#summaryTable tbody");
   body.replaceChildren();
   if (current === "accounts" && accountGroups) {
-    renderAccountTree(body, query);
-    $("#count").textContent = body.rows.length + t(" records");
-  } else for (const row of rows) {
+    $("#count").textContent = renderAccountTree(body, query) + t(" records");
+  } else for (const row of mainPage(rows, view, query)) {
     const tr = el("tr");
     const baseCells = cells(row);
     fields.forEach(([key], i) => {
@@ -2237,19 +2326,20 @@ function showRecords(parent, key, rows, display) {
   search.oninput=()=>{view.search=search.value;paint();};
   table.createTHead().append(head);
   table.append(body); wrap.append(table); parent.append(tools,wrap);
+  const recordPage = createPager(wrap, paint);
   function paint() {
     body.replaceChildren();
     listHeader(head,fields,view,paint);
     const keys=fields.map(([k])=>k);
     const query=view.search.toLowerCase().trim();
-    const visible=rows.filter(r=>matchesFilters(view,r,valueOf) &&
-      fields.some(([k])=>String(valueOf(r,k)??"").toLowerCase().includes(query)));
+    const visible = matchingRows(rows, view, query, valueOf, row =>
+      fields.some(([k]) => String(valueOf(row, k) ?? "").toLowerCase().includes(query)));
     if(!visible.length) {
       const empty=body.insertRow().insertCell(); empty.colSpan=keys.length+1;
       empty.className = "empty-list";
       empty.textContent=t("No matching records");
     }
-    for(const record of sortList(visible,view,valueOf)) {
+    for(const record of recordPage(visible, view, query)) {
       const tr = el("tr");
       for (const k of keys) {
         const v = record[k];
@@ -2529,7 +2619,8 @@ try {
   const showSettings = location.hash === "#/settings";
   const showProfiles = location.hash === "#/profiles";
   const startHome = location.hash === "#/home" || (!location.hash && !link.has("endpoint") && !link.has("version") && (!requestedPage || requestedPage === "home"));
-  if (location.hash !== "#/home") await restoreSession(readRoute(location.hash, pages));
+  await restoreSession(readRoute(location.hash, pages),
+    startHome && !link.has("endpoint") && !link.has("version"));
   if (showSettings) openSettings(false);
   else if (showProfiles) openProfiles(false);
   else if (startHome && !connection && !$("#loginFeedback").textContent) navigate("home", "replace");
