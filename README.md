@@ -1,4 +1,4 @@
-# Slurm Panel
+# <img src="packages/ui/icon.png" width="36" height="36" align="middle" alt="" /> Slurm Panel
 
 [![Build](https://github.com/SlurmKit/slurm-panel/actions/workflows/image.yml/badge.svg?branch=main&event=push)](https://github.com/SlurmKit/slurm-panel/actions/workflows/image.yml)
 
