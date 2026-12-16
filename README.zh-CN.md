@@ -13,7 +13,7 @@ Slurm Panel 是面向 [Slurm Workload Manager](https://slurm.schedmd.com/) 的�
 | Windows | [x64 (.exe)](https://github.com/SlurmKit/slurm-panel/releases/download/v0.2.2/slurm-panel-desktop-v0.2.2-windows-amd64.exe) |
 | macOS | [Apple Silicon (.zip)](https://github.com/SlurmKit/slurm-panel/releases/download/v0.2.2/slurm-panel-desktop-v0.2.2-macos-arm64.zip) · [Intel (.zip)](https://github.com/SlurmKit/slurm-panel/releases/download/v0.2.2/slurm-panel-desktop-v0.2.2-macos-amd64.zip) |
 | Linux | [amd64 (.deb)](https://github.com/SlurmKit/slurm-panel/releases/download/v0.2.2/slurm-panel-desktop-v0.2.2-linux-amd64.deb) · [arm64 (.deb)](https://github.com/SlurmKit/slurm-panel/releases/download/v0.2.2/slurm-panel-desktop-v0.2.2-linux-arm64.deb) |
-| Docker 离线镜像 | [Linux amd64 (.tar.gz)](https://github.com/SlurmKit/slurm-panel/releases/download/v0.2.2/slurm-panel-v0.2.2-linux-amd64.tar.gz) |
+| Docker (Linux amd64) | `docker pull ghcr.io/slurmkit/slurm-panel:0.2.2` |
 
 [发布说明与 SHA-256 校验文件](https://github.com/SlurmKit/slurm-panel/releases/tag/v0.2.2) · [所有版本](https://github.com/SlurmKit/slurm-panel/releases)
 
@@ -43,7 +43,13 @@ Slurm Panel 是面向 [Slurm Workload Manager](https://slurm.schedmd.com/) 的�
 
 ### Web 版
 
-在仓库根目录运行 `docker compose up -d`，然后打开 <http://127.0.0.1:8765>。离线安装、源码构建和反向代理配置见[部署指南](docs/zh-CN/deployment.md)。
+使用 Docker 在本机启动 Web 版。
+
+```sh
+docker run -d -p 127.0.0.1:8765:8765 ghcr.io/slurmkit/slurm-panel:0.2.2
+```
+
+打开 <http://127.0.0.1:8765>。Docker Compose 部署、离线安装、源码构建和反向代理配置见[部署指南](docs/zh-CN/deployment.md)。
 
 ### 连接集群
 
