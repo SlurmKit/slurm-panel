@@ -4,6 +4,8 @@ Unicode true
 !include "WinVer.nsh"
 
 Name "Slurm Panel"
+Icon "icon.ico"
+UninstallIcon "icon.ico"
 OutFile "${OUTPUT}"
 InstallDir "$LOCALAPPDATA\Programs\Slurm Panel"
 InstallDirRegKey HKCU "Software\SlurmKit\Slurm Panel" "InstallDir"
@@ -52,6 +54,7 @@ Section "Slurm Panel"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
   CreateShortcut "$SMPROGRAMS\Slurm Panel.lnk" "$INSTDIR\SlurmPanel.exe"
   WriteRegStr HKCU "Software\SlurmKit\Slurm Panel" "InstallDir" "$INSTDIR"
+  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\SlurmPanel" "DisplayIcon" "$INSTDIR\SlurmPanel.exe"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\SlurmPanel" "DisplayName" "Slurm Panel"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\SlurmPanel" "DisplayVersion" "${VERSION}"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\SlurmPanel" "UninstallString" '"$INSTDIR\Uninstall.exe"'

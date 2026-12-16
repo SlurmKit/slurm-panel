@@ -4,6 +4,8 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Slurm Panel · Cluster management</title>
+    <link rel="icon" type="image/png" sizes="48x48" href="./favicon.png" />
+    <link rel="apple-touch-icon" href="./icon.png" />
     <link rel="stylesheet" href="./style.css" />
     <script type="module" src="./app.js"></script>
   </head>
@@ -231,7 +233,10 @@
             <input id="deepTranslation" type="checkbox" role="switch" aria-labelledby="translationLabel" aria-describedby="translationHint">
           </label>
         </div>
-        <h2 data-text="About Slurm Panel">About Slurm Panel</h2>
+        <h2 class="about-heading">
+          <img src="./icon.png" width="24" height="24" alt="" />
+          <span data-text="About Slurm Panel">About Slurm Panel</span>
+        </h2>
         <dl class="preference-list panel-info">
           <div>
             <dt data-text="Version">Version</dt>

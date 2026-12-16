@@ -223,11 +223,13 @@ func serveAsset(w http.ResponseWriter, route string) bool {
 	var mediaType string
 	switch path.Ext(filename) {
 	case ".html":
-		mediaType = "text/html"
+		mediaType = "text/html; charset=utf-8"
 	case ".js":
-		mediaType = "text/javascript"
+		mediaType = "text/javascript; charset=utf-8"
 	case ".css":
-		mediaType = "text/css"
+		mediaType = "text/css; charset=utf-8"
+	case ".png":
+		mediaType = "image/png"
 	default:
 		return false
 	}
@@ -235,7 +237,7 @@ func serveAsset(w http.ResponseWriter, route string) bool {
 	if err != nil {
 		return false
 	}
-	w.Header().Set("Content-Type", mediaType+"; charset=utf-8")
+	w.Header().Set("Content-Type", mediaType)
 	_, _ = w.Write(body)
 	return true
 }

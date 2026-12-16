@@ -5,6 +5,7 @@ import (
 	"log"
 
 	"github.com/SlurmKit/slurm-panel/internal/panel"
+	"github.com/SlurmKit/slurm-panel/packages/ui"
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
@@ -17,8 +18,13 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
+	icon, err := ui.Assets.ReadFile("icon.png")
+	if err != nil {
+		log.Fatal(err)
+	}
 	app := application.New(application.Options{
 		Name:        "Slurm Panel",
+		Icon:        icon,
 		Description: "Desktop dashboard for Slurm Workload Manager",
 		Assets: application.AssetOptions{
 			Handler:        handler,

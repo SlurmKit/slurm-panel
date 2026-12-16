@@ -4,6 +4,8 @@
 <dict>
   <key>CFBundleIdentifier</key>
   <string>io.slurmkit.panel</string>
+  <key>CFBundleIconFile</key>
+  <string>icon.icns</string>
   <key>CFBundleName</key>
   <string>Slurm Panel</string>
   <key>CFBundleDisplayName</key>

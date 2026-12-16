@@ -20,13 +20,22 @@ if [[ $platform == darwin && $(uname -s) != Darwin ]] &&
   exit 2
 fi
 
-work=$(mktemp -d)
+mkdir -p dist
+work=$(mktemp -d "$PWD/dist/.package.XXXXXXXX")
 trap 'rm -rf "$work"' EXIT
 out=$PWD/dist
 mkdir -p "$out" "$work/legal/licenses"
 cp LICENSE NOTICE "$work/legal/"
 license_dir=$work/legal/licenses
 cp "$(go env GOROOT)/LICENSE" "$license_dir/Go-LICENSE"
+
+desktop=./apps/desktop
+if [[ $platform == windows ]]; then
+  # Go links .syso resources from the package directory. Stage a private copy for this build.
+  desktop=$work/desktop
+  cp -R apps/desktop "$desktop"
+  go run github.com/akavel/rsrc@v0.10.2 -arch "$arch" -ico "$desktop/packaging/icon.ico" -o "$desktop/icon_windows.syso"
+fi
 
 export GOOS=$platform GOARCH=$arch CGO_ENABLED=0
 tags=production,purego
@@ -36,9 +45,9 @@ if [[ $platform == windows ]]; then
   binary+=.exe
   ldflags+=' -H=windowsgui'
 fi
-go build -tags "$tags" -trimpath -ldflags "$ldflags" -o "$binary" ./apps/desktop
+go build -tags "$tags" -trimpath -ldflags "$ldflags" -o "$binary" "$desktop"
 # Include the notices for dependencies actually linked into this platform's binary.
-go list -deps -tags "$tags" -f '{{with .Module}}{{if not .Main}}{{.Path}} {{.Dir}}{{end}}{{end}}' ./apps/desktop |
+go list -deps -tags "$tags" -f '{{with .Module}}{{if not .Main}}{{.Path}} {{.Dir}}{{end}}{{end}}' "$desktop" |
   sort -u | while read -r module directory; do
     [[ -n $module ]] || continue
     name=${module//\//_}
@@ -54,6 +63,7 @@ case "$platform" in
     files=$work/debian
     mkdir -p "$files/DEBIAN" "$files/usr/bin" "$files/usr/share/applications" "$files/usr/share/doc/slurm-panel-desktop"
     install -m 755 "$binary" "$files/usr/bin/slurm-panel-desktop"
+    install -Dm644 packages/ui/icon.png "$files/usr/share/icons/hicolor/512x512/apps/slurm-panel.png"
     install -m 644 apps/desktop/packaging/slurm-panel.desktop "$files/usr/share/applications/"
     cp -R "$work/legal/." "$files/usr/share/doc/slurm-panel-desktop/"
     cat > "$files/DEBIAN/control" <<CONTROL
@@ -74,6 +84,7 @@ CONTROL
     app="$work/Slurm Panel.app"
     mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
     install -m 755 "$binary" "$app/Contents/MacOS/slurm-panel-desktop"
+    install -m 644 apps/desktop/packaging/icon.icns "$app/Contents/Resources/icon.icns"
     sed "s/@VERSION@/$version/g" apps/desktop/packaging/Info.plist > "$app/Contents/Info.plist"
     cp -R "$work/legal/." "$app/Contents/Resources/"
     artifact=$out/slurm-panel-desktop-v${version}-macos-${arch}.zip

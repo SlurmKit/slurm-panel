@@ -3,5 +3,5 @@ package ui
 
 import "embed"
 
-//go:embed index.html style.css app.js components/*.js i18n/*.js i18n/locales/*.js slurm/*.js
+//go:embed index.html icon.png favicon.png style.css app.js components/*.js i18n/*.js i18n/locales/*.js slurm/*.js
 var Assets embed.FS

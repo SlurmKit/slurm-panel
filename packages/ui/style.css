@@ -917,6 +917,7 @@ dialog input {
 }
 #preferences label + label, .panel-info > div + div { border-top: 1px solid var(--line); }
 #preferences select { width: min(210px, 56%); min-width: 0; }
+.about-heading { display: flex; align-items: center; gap: 8px; }
 .panel-info { margin: 0; }
 .panel-info dt { flex: none; }
 .panel-info dd { margin: 0; color: var(--muted); font-variant-numeric: tabular-nums; }
