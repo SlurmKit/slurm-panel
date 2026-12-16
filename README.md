@@ -4,33 +4,32 @@
 
 A desktop and web dashboard for [Slurm Workload Manager](https://slurm.schedmd.com/). Connect to an existing `slurmrestd` endpoint to manage jobs, nodes, partitions, and accounting resources.
 
-[Quickstart](#quickstart) · [Documentation](#documentation) · [Releases](https://github.com/SlurmKit/slurm-panel/releases) · [简体中文](README.zh-CN.md)
+[Quickstart](#quickstart) · [Documentation](#documentation) · [简体中文](README.zh-CN.md)
 
-| Light theme | Dark theme |
-| :---: | :---: |
-| [![Slurm Panel home in the light theme](docs/images/home-light.png)](docs/images/home-light.png) | [![Slurm Panel home in the dark theme](docs/images/home-dark.png)](docs/images/home-dark.png) |
+## Downloads · v0.2.0
+
+| Platform | Packages and images |
+| --- | --- |
+| Windows | [x64 (.exe)](https://github.com/SlurmKit/slurm-panel/releases/download/v0.2.0/slurm-panel-desktop-v0.2.0-windows-amd64.exe) |
+| macOS | [Apple Silicon (.zip)](https://github.com/SlurmKit/slurm-panel/releases/download/v0.2.0/slurm-panel-desktop-v0.2.0-macos-arm64.zip) · [Intel (.zip)](https://github.com/SlurmKit/slurm-panel/releases/download/v0.2.0/slurm-panel-desktop-v0.2.0-macos-amd64.zip) |
+| Linux | [amd64 (.deb)](https://github.com/SlurmKit/slurm-panel/releases/download/v0.2.0/slurm-panel-desktop-v0.2.0-linux-amd64.deb) · [arm64 (.deb)](https://github.com/SlurmKit/slurm-panel/releases/download/v0.2.0/slurm-panel-desktop-v0.2.0-linux-arm64.deb) |
+| Offline Docker image | [Linux amd64 (.tar.gz)](https://github.com/SlurmKit/slurm-panel/releases/download/v0.2.0/slurm-panel-v0.2.0-linux-amd64.tar.gz) |
+
+[Release notes and SHA-256 checksums](https://github.com/SlurmKit/slurm-panel/releases/tag/v0.2.0) · [All releases](https://github.com/SlurmKit/slurm-panel/releases)
+
+![Slurm Panel home with job, node and partition counts and quick actions](docs/images/home-light.png)
 
 ## Quickstart
 
 You need a reachable Slurm REST API and a Slurm JWT. The available operations depend on the cluster's OpenAPI schema and your Slurm permissions.
 
-### Web
-
-To run the published container image, run this command from a checkout of the repository:
-
-```sh
-docker compose up -d
-```
-
-Open <http://127.0.0.1:8765>. To run the current source locally with Go 1.26 or later, use `go run ./apps/server`. See the [deployment guide](docs/deployment.md) for source images, Portainer, and reverse proxies.
-
 ### Desktop
 
-The Wails desktop app supports Windows, macOS, and Linux. Download the package for your platform from [GitHub Releases](https://github.com/SlurmKit/slurm-panel/releases/latest). The [desktop guide](docs/desktop.md) lists the supported architectures and system WebView requirements. With Go 1.26 or later and the appropriate system WebView, run this command from the repository root:
+Install the package for your platform and open **Slurm Panel**. See the [desktop guide](docs/desktop.md) for system requirements, WebView dependencies, and build instructions.
 
-```sh
-go run -tags purego ./apps/desktop
-```
+### Web
+
+Run `docker compose up -d` from the repository root, then open <http://127.0.0.1:8765>. See the [deployment guide](docs/deployment.md) for offline installation, source builds, and reverse proxy configuration.
 
 ### Connect to Slurm
 

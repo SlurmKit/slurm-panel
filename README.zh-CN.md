@@ -4,33 +4,32 @@
 
 Slurm Panel 是 [Slurm Workload Manager](https://slurm.schedmd.com/) 的桌面和 Web 管理面板。通过 `slurmrestd` 连接已有集群，即可管理作业、节点、分区和记账资源。
 
-[快速开始](#快速开始) · [文档](#文档) · [发布记录](https://github.com/SlurmKit/slurm-panel/releases) · [English](README.md)
+[快速开始](#快速开始) · [文档](#文档) · [English](README.md)
 
-| 浅色主题 | 深色主题 |
-| :---: | :---: |
-| [![Slurm Panel 首页，浅色主题](docs/images/home-zh-CN-light.png)](docs/images/home-zh-CN-light.png) | [![Slurm Panel 首页，深色主题](docs/images/home-zh-CN-dark.png)](docs/images/home-zh-CN-dark.png) |
+## 下载 · v0.2.0
+
+| 平台 | 安装包与镜像 |
+| --- | --- |
+| Windows | [x64 (.exe)](https://github.com/SlurmKit/slurm-panel/releases/download/v0.2.0/slurm-panel-desktop-v0.2.0-windows-amd64.exe) |
+| macOS | [Apple Silicon (.zip)](https://github.com/SlurmKit/slurm-panel/releases/download/v0.2.0/slurm-panel-desktop-v0.2.0-macos-arm64.zip) · [Intel (.zip)](https://github.com/SlurmKit/slurm-panel/releases/download/v0.2.0/slurm-panel-desktop-v0.2.0-macos-amd64.zip) |
+| Linux | [amd64 (.deb)](https://github.com/SlurmKit/slurm-panel/releases/download/v0.2.0/slurm-panel-desktop-v0.2.0-linux-amd64.deb) · [arm64 (.deb)](https://github.com/SlurmKit/slurm-panel/releases/download/v0.2.0/slurm-panel-desktop-v0.2.0-linux-arm64.deb) |
+| Docker 离线镜像 | [Linux amd64 (.tar.gz)](https://github.com/SlurmKit/slurm-panel/releases/download/v0.2.0/slurm-panel-v0.2.0-linux-amd64.tar.gz) |
+
+[发布说明与 SHA-256 校验文件](https://github.com/SlurmKit/slurm-panel/releases/tag/v0.2.0) · [所有版本](https://github.com/SlurmKit/slurm-panel/releases)
+
+![Slurm Panel 首页，显示作业队列、计算节点、分区和常用操作](docs/images/home-zh-CN-light.png)
 
 ## 快速开始
 
 准备可访问的 Slurm REST API 和 Slurm JWT。可执行的操作取决于集群公开的 OpenAPI 定义和你的 Slurm 权限。
 
-### Web 版
-
-在仓库根目录运行以下命令，启动已发布的容器镜像。
-
-```sh
-docker compose up -d
-```
-
-打开 <http://127.0.0.1:8765>。也可以用 Go 1.26 或更高版本运行当前源码，命令为 `go run ./apps/server`。源码镜像构建、Portainer 和反向代理的配置见[部署指南](docs/zh-CN/deployment.md)。
-
 ### 桌面版
 
-Wails 桌面应用支持 Windows、macOS 和 Linux。从 [GitHub Releases](https://github.com/SlurmKit/slurm-panel/releases/latest) 下载对应平台的安装包。[桌面指南](docs/zh-CN/desktop.md)列出了支持的处理器架构和系统 WebView 要求。安装 Go 1.26 或更高版本及对应的 WebView 后，在仓库根目录运行以下命令。
+下载并安装上方对应平台的软件包，打开 **Slurm Panel**。系统要求、WebView 依赖和源码构建步骤见[桌面指南](docs/zh-CN/desktop.md)。
 
-```sh
-go run -tags purego ./apps/desktop
-```
+### Web 版
+
+在仓库根目录运行 `docker compose up -d`，然后打开 <http://127.0.0.1:8765>。离线安装、源码构建和反向代理配置见[部署指南](docs/zh-CN/deployment.md)。
 
 ### 连接集群
 
