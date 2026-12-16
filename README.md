@@ -4,7 +4,7 @@
 
 Slurm Panel is a modern desktop and web dashboard for [Slurm Workload Manager](https://slurm.schedmd.com/). It reads your cluster’s OpenAPI schema and turns `slurmrestd` operations into filterable tables, resource details, and forms with built-in validation.
 
-[Features](#features) · [Quickstart](#quickstart) · [Documentation](#documentation) · [简体中文](README.zh-CN.md)
+[Features](#features) · [Demo](#demo) · [Quickstart](#quickstart) · [Documentation](#documentation) · [简体中文](README.zh-CN.md)
 
 ## Downloads · v0.2.0
 
@@ -17,13 +17,21 @@ Slurm Panel is a modern desktop and web dashboard for [Slurm Workload Manager](h
 
 [Release notes and SHA-256 checksums](https://github.com/SlurmKit/slurm-panel/releases/tag/v0.2.0) · [All releases](https://github.com/SlurmKit/slurm-panel/releases)
 
-![Slurm Panel home with job, node and partition counts and quick actions](docs/images/home-light.png)
+| Web · Cluster overview | Desktop · Job submission |
+| :---: | :---: |
+| [![Cluster overview in a browser with job, node, and partition counts](docs/images/web-home.png)](docs/images/web-home.png) | [![Job submission in a dark desktop window with script, working directory, and environment fields](docs/images/desktop-submit.png)](docs/images/desktop-submit.png) |
 
 ## Features
 
 - **REST API coverage across versions.** Slurm Panel discovers the APIs your cluster supports, selects the newest available version of each operation by default, and adapts controls to detected permissions. On the Slurm 26.05.6 test cluster, it covers all **264 operations** advertised across `v0.0.42` through `v0.0.45`, counting each version separately.
 - **Forms tailored to Slurm tasks.** Required fields stay visible while advanced options expand on demand. Before submitting a batch job, the panel checks working directory and environment requirements for the job type. When creating a reservation, it checks timing, resources, and access rules and flags missing inputs.
 - **A responsive cluster dashboard.** Open the job queue, nodes, or partitions from the home page. Use filters and customizable columns to find a resource, then open its details to inspect its state. Resize the sidebar on desktop or use the navigation drawer on smaller screens.
+
+## Demo
+
+Connect to the cluster, select **Compute nodes** on the home page, and search for `compute-0`. Open **Node details** to check the core count and CPU load.
+
+![Connecting to Slurm, searching for a compute node, and inspecting its details](docs/images/node-tour.gif)
 
 ## Quickstart
 

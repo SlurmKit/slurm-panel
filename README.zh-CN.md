@@ -4,7 +4,7 @@
 
 Slurm Panel 是面向 [Slurm Workload Manager](https://slurm.schedmd.com/) 的现代化桌面和 Web 管理面板。它读取集群的 OpenAPI 定义，将 `slurmrestd` 接口转化为可筛选的资源列表、详情页和带校验的操作表单。
 
-[核心特性](#核心特性) · [快速开始](#快速开始) · [文档](#文档) · [English](README.md)
+[核心特性](#核心特性) · [操作演示](#操作演示) · [快速开始](#快速开始) · [文档](#文档) · [English](README.md)
 
 ## 下载 · v0.2.0
 
@@ -17,13 +17,21 @@ Slurm Panel 是面向 [Slurm Workload Manager](https://slurm.schedmd.com/) 的�
 
 [发布说明与 SHA-256 校验文件](https://github.com/SlurmKit/slurm-panel/releases/tag/v0.2.0) · [所有版本](https://github.com/SlurmKit/slurm-panel/releases)
 
-![Slurm Panel 首页，显示作业队列、计算节点、分区和常用操作](docs/images/home-zh-CN-light.png)
+| Web 版 · 集群首页 | 桌面版 · 提交作业 |
+| :---: | :---: |
+| [![浏览器中的集群首页，显示作业、节点和分区概览](docs/images/web-home-zh-CN.png)](docs/images/web-home-zh-CN.png) | [![深色桌面窗口中的作业提交表单，显示脚本、工作目录和环境变量](docs/images/desktop-submit-zh-CN.png)](docs/images/desktop-submit-zh-CN.png) |
 
 ## 核心特性
 
 - **跨版本 REST API 覆盖**。面板自动发现集群支持的 API，默认逐项选择最新可用版本，并根据用户权限调整操作入口。在 Slurm 26.05.6 测试集群上，面板覆盖了 `v0.0.42` 至 `v0.0.45` 公开的全部 **264 个操作**（按版本分别计数）。
 - **针对 Slurm 任务设计的表单**。必填项直接显示，高级参数按需展开。提交批处理作业前，面板会根据作业类型检查工作目录和环境变量。创建预留时，面板会检查时间、资源和访问范围，并提示需要补充的内容。
 - **响应式集群面板**。从首页进入作业队列、计算节点或分区列表，用筛选条件和自定义列定位资源，再从详情页查看状态。桌面端可拖动调整侧栏宽度，窄屏下通过抽屉菜单切换页面。
+
+## 操作演示
+
+连接集群后，在首页选择 **计算节点**，搜索 `compute-0`，再打开 **节点详情** 查看核心数和 CPU 负载。
+
+![连接 Slurm 集群、搜索计算节点并查看节点详情的操作演示](docs/images/node-tour-zh-CN.gif)
 
 ## 快速开始
 
