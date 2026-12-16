@@ -2,9 +2,9 @@
 
 [![Build](https://github.com/SlurmKit/slurm-panel/actions/workflows/image.yml/badge.svg?branch=main&event=push)](https://github.com/SlurmKit/slurm-panel/actions/workflows/image.yml)
 
-A desktop and web dashboard for [Slurm Workload Manager](https://slurm.schedmd.com/). Connect to an existing `slurmrestd` endpoint to manage jobs, nodes, partitions, and accounting resources.
+Slurm Panel is a modern desktop and web dashboard for [Slurm Workload Manager](https://slurm.schedmd.com/). It reads your cluster’s OpenAPI schema and turns `slurmrestd` operations into filterable tables, resource details, and forms with built-in validation.
 
-[Quickstart](#quickstart) · [Documentation](#documentation) · [简体中文](README.zh-CN.md)
+[Features](#features) · [Quickstart](#quickstart) · [Documentation](#documentation) · [简体中文](README.zh-CN.md)
 
 ## Downloads · v0.2.0
 
@@ -18,6 +18,12 @@ A desktop and web dashboard for [Slurm Workload Manager](https://slurm.schedmd.c
 [Release notes and SHA-256 checksums](https://github.com/SlurmKit/slurm-panel/releases/tag/v0.2.0) · [All releases](https://github.com/SlurmKit/slurm-panel/releases)
 
 ![Slurm Panel home with job, node and partition counts and quick actions](docs/images/home-light.png)
+
+## Features
+
+- **REST API coverage across versions.** Slurm Panel discovers the APIs your cluster supports, selects the newest available version of each operation by default, and adapts controls to detected permissions. On the Slurm 26.05.6 test cluster, it covers all **264 operations** advertised across `v0.0.42` through `v0.0.45`, counting each version separately.
+- **Forms tailored to Slurm tasks.** Required fields stay visible while advanced options expand on demand. Before submitting a batch job, the panel checks working directory and environment requirements for the job type. When creating a reservation, it checks timing, resources, and access rules and flags missing inputs.
+- **A responsive cluster dashboard.** Open the job queue, nodes, or partitions from the home page. Use filters and customizable columns to find a resource, then open its details to inspect its state. Resize the sidebar on desktop or use the navigation drawer on smaller screens.
 
 ## Quickstart
 
@@ -34,15 +40,6 @@ Run `docker compose up -d` from the repository root, then open <http://127.0.0.1
 ### Connect to Slurm
 
 Enter your Slurm REST API URL, including any gateway path prefix, and paste your JWT. If your cluster allows users to issue tokens, run `scontrol token lifespan=86400` in your Slurm environment to request a token valid for 24 hours. The form also accepts a full `SLURM_JWT=...` assignment. Select **Connect to cluster** to discover the available resources and API versions.
-
-## Features
-
-- **Jobs** · Submit, edit, cancel, and requeue jobs. Request allocations and inspect job history.
-- **Nodes and partitions** · View node state, create dynamic nodes, drain or resume nodes, and configure partitions.
-- **Accounting and policy** · Browse accounts and users, edit association limits, and inspect QoS, reservations, licenses, and fair share.
-- **Cluster operations** · Check controller and accounting services, inspect statistics and configuration, and reload the controller when permitted.
-
-The dashboard defaults to English. Open **Settings** to switch to **简体中文** or choose a light, dark, or system theme.
 
 ## Documentation
 

@@ -2,9 +2,9 @@
 
 [![构建状态](https://github.com/SlurmKit/slurm-panel/actions/workflows/image.yml/badge.svg?branch=main&event=push)](https://github.com/SlurmKit/slurm-panel/actions/workflows/image.yml)
 
-Slurm Panel 是 [Slurm Workload Manager](https://slurm.schedmd.com/) 的桌面和 Web 管理面板。通过 `slurmrestd` 连接已有集群，即可管理作业、节点、分区和记账资源。
+Slurm Panel 是面向 [Slurm Workload Manager](https://slurm.schedmd.com/) 的现代化桌面和 Web 管理面板。它读取集群的 OpenAPI 定义，将 `slurmrestd` 接口转化为可筛选的资源列表、详情页和带校验的操作表单。
 
-[快速开始](#快速开始) · [文档](#文档) · [English](README.md)
+[核心特性](#核心特性) · [快速开始](#快速开始) · [文档](#文档) · [English](README.md)
 
 ## 下载 · v0.2.0
 
@@ -18,6 +18,12 @@ Slurm Panel 是 [Slurm Workload Manager](https://slurm.schedmd.com/) 的桌面�
 [发布说明与 SHA-256 校验文件](https://github.com/SlurmKit/slurm-panel/releases/tag/v0.2.0) · [所有版本](https://github.com/SlurmKit/slurm-panel/releases)
 
 ![Slurm Panel 首页，显示作业队列、计算节点、分区和常用操作](docs/images/home-zh-CN-light.png)
+
+## 核心特性
+
+- **跨版本 REST API 覆盖**。面板自动发现集群支持的 API，默认逐项选择最新可用版本，并根据用户权限调整操作入口。在 Slurm 26.05.6 测试集群上，面板覆盖了 `v0.0.42` 至 `v0.0.45` 公开的全部 **264 个操作**（按版本分别计数）。
+- **针对 Slurm 任务设计的表单**。必填项直接显示，高级参数按需展开。提交批处理作业前，面板会根据作业类型检查工作目录和环境变量。创建预留时，面板会检查时间、资源和访问范围，并提示需要补充的内容。
+- **响应式集群面板**。从首页进入作业队列、计算节点或分区列表，用筛选条件和自定义列定位资源，再从详情页查看状态。桌面端可拖动调整侧栏宽度，窄屏下通过抽屉菜单切换页面。
 
 ## 快速开始
 
@@ -34,15 +40,6 @@ Slurm Panel 是 [Slurm Workload Manager](https://slurm.schedmd.com/) 的桌面�
 ### 连接集群
 
 填写 Slurm REST API 地址（如经过网关，请包含路径前缀），然后粘贴 JWT。如果集群允许用户自行生成令牌，可在 Slurm 环境中运行 `scontrol token lifespan=86400`，申请有效期为 24 小时的令牌。表单也接受完整的 `SLURM_JWT=...`。选择「连接集群」后，面板会发现可用资源和 API 版本。
-
-## 功能
-
-- **作业** · 提交、编辑、取消和重新排队，申请资源分配，查看作业历史。
-- **节点与分区** · 查看节点状态，创建动态节点，维护下线或恢复调度，配置分区。
-- **记账与策略** · 浏览账户和用户，调整关联限额，查看 QoS、预留、许可证和公平共享份额。
-- **集群运维** · 检查控制器和记账服务，查看统计和配置，并在权限允许时重载控制器。
-
-界面默认使用英文，可在「设置」中切换到「简体中文」，并选择浅色、深色或跟随系统。
 
 ## 文档
 
