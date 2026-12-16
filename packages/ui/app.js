@@ -1,3 +1,4 @@
+import { qosEditor } from "./components/qos.js";
 import { resourcePath, validateRequest } from "./slurm/validation.js";
 import { renderHome } from "./components/home.js";
 import { renderProfileList } from "./components/profile-list.js";
@@ -36,6 +37,7 @@ let forwarding = false,
   operations = [],
   selected,
   reservationNames,
+  qosNames,
   data = [],
   seq = 0;
 function feedback(node, value, tone = "info") {
@@ -872,6 +874,7 @@ async function navigate(page, mode = "push") {
 
   data = [];
   reservationNames = undefined;
+  qosNames = undefined;
   accountGroups = null;
   $("#summaryTable").hidden = $("#metrics").hidden = !columns[page];
   pageControls();
@@ -894,6 +897,10 @@ async function navigate(page, mode = "push") {
         if (request === seq) {
           if (page === "reservations" && Array.isArray(result.reservations))
             reservationNames = new Set(result.reservations.map(row => row.name.toLowerCase()));
+          if (page === "qos" && Array.isArray(result.qos)) {
+            qosNames = result.qos.map(row => row.name).filter(Boolean);
+            pageControls();
+          }
           showResult($("#resourceResult"), result);
           message("");
         }
@@ -1311,14 +1318,22 @@ function addLink(parent, ...args) {
 const jobDetail = { resource: "job", parameter: "job_id", title: "Job details", field: "Job ID" };
 const nodeDetail = { resource: "node", parameter: "node_name", title: "Node details", field: "Node" };
 const clusterDetail = { resource: "cluster", parameter: "cluster_name", title: "Cluster details", field: "Cluster" };
+const qosDetail = { resource: "qos", parameter: "qos", title: "QoS details", field: "QoS" };
 function detailConfig() {
+  if (current === "qos") return qosDetail;
   if (current === "clusters") return clusterDetail;
   return current === "nodes" ? nodeDetail : jobDetail;
 }
 function isPageDetail(op) {
+  if (current === "qos") return op.method === "GET" && /^slurmdb\/qos\/\{[^}]+\}$/.test(resourcePath(op));
   if (!["jobs", "history", "nodes", "clusters"].includes(current) || op.method !== "GET") return false;
   const { resource, parameter } = detailConfig();
   return op.path.replace(/\/$/, "").endsWith("/" + resource + "/{" + parameter + "}");
+}
+function pageDetailOperation() {
+  const ops = pageOperations(current);
+  return ops.find(isPageDetail) || (current === "qos" && ops.find(op =>
+    op.method === "GET" && resourcePath(op) === "slurmdb/qos" && !op.params.some(p => p.required)));
 }
 function updateDetailTitle(id) {
   const title = t(detailConfig().title);
@@ -1330,7 +1345,9 @@ async function loadPageDetail(container, op, id, query = "") {
   container.replaceChildren(view);
   try {
     if (!id?.trim() || [".", ".."].includes(id) || id.includes("/")) throw Error(t("Invalid path parameter"));
-    const result = await read(op.path.replace("{" + detailConfig().parameter + "}", encodeURIComponent(id)) + query);
+    const listOnly = current === "qos" && !op.path.includes("{");
+    const result = await read(op.path.replace(/\{[^}]+\}/, encodeURIComponent(id)) + query);
+    if (listOnly) result.qos = (result.qos || []).filter(item => item.name === id);
     if (!view.isConnected) return;
     showResult(view, result, true);
   } catch (error) {
@@ -1370,7 +1387,7 @@ function leaveDetailPage() {
 }
 function restoreDetailPage(route) {
   if (route.resource === detailConfig().resource) {
-    const op = pageOperations(current).find(isPageDetail);
+    const op = pageDetailOperation();
     if (op) return openDetailPage(op, route.id, history.state?.detailQuery || "", false);
   }
   history.replaceState(null, "", routeHash(connection, current));
@@ -1412,7 +1429,7 @@ $("#backToList").onclick = () => {
   }
 };
 function recordDetailButton(op, id) {
-  return actionButton(detailConfig().title, () => openDetailPage(op, String(id)));
+  return actionButton(current === "qos" ? "View" : detailConfig().title, () => openDetailPage(op, String(id)));
 }
 
 function openDetailLookup(op) {
@@ -1489,6 +1506,10 @@ function openOperation(op) {
     if (seeds[suffix] && op.op.requestBody) setBody(op, seeds[suffix]);
   }
 }
+function qosSchema(op) {
+  const schema = resolve(resolve(op.op.requestBody).content?.["application/json"]?.schema);
+  return resolve(resolve(schema.properties?.qos).items);
+}
 function pageControls() {
   const tabs = $("#accountTabs"),
     actions = $("#resourceActions");
@@ -1514,6 +1535,16 @@ function pageControls() {
   const extra = el("div", null, "extra-actions");
   extra.id = "extraActions";
   for (const op of available) {
+    if (current === "qos" && search) {
+      if (op.method === "POST" && qosSchema(op).properties?.name) {
+        const create = actionButton("New QoS", () => choose(op));
+        create.classList.add("primary");
+        create.disabled = !qosNames;
+        actions.append(create);
+        continue;
+      }
+      if (op.path.includes("{") || (op === search && !op.params.length)) continue;
+    }
     if (isPageDetail(op)) {
       const lookup = actionButton(describe(op).title, () => openDetailLookup(op));
       lookup.dataset.detailLookup = "";
@@ -1606,7 +1637,7 @@ function rowActions(row, td) {
       "slurmdb",
       "associations/",
       {},
-      { associations: [identity] },
+      { associations: [{ ...identity, qos: row.qos }] },
     );
     const limit = limitSchema(findOp("POST", "associations/", "slurmdb"));
     if (limit.properties?.number || limit.type === "integer")
@@ -1998,12 +2029,41 @@ function quickAction(r) {
   );
 }
 const resolve = (schema) => resolveSchema(schema, spec);
-let readBody;
+let readBody, readQos;
 function setBody(o, value) {
   const schema = resolve(o.op.requestBody).content?.["application/json"]
     ?.schema;
   const resource = resourcePath(o);
-  readBody = bodyEditor($("#bodyFields"), schema, resolve, t, value, resource);
+  const list = resource === "slurmdb/associations" && pageOperations("qos").find(op =>
+    op.method === "GET" && resourcePath(op) === "slurmdb/qos" && !op.params.some(p => p.required));
+  let pending;
+  const loadQos = list ? () => pending ??= read(list.path).then(result =>
+    result.qos.map(row => row.name).filter(Boolean)) : undefined;
+  const association = value?.associations?.[0];
+  const item = resolve(resolve(resolve(schema).properties?.associations).items);
+  if (resource === "slurmdb/associations" && association?.id != null && item.properties?.qos?.readOnly !== true &&
+      resolve(item.properties?.qos).items && loadQos && Array.isArray(association.qos) &&
+      association.qos.every(name => typeof name === "string")) {
+    const { qos, ...identity } = association;
+    const properties = Object.fromEntries(Object.entries(item.properties).filter(([key]) => !Object.hasOwn(identity, key)));
+    const readFields = bodyEditor($("#bodyFields"), { properties }, resolve, t, { qos }, resource, loadQos);
+    const scope = [identity.account, identity.user || t("Account level"),
+      identity.partition || t("All partitions"), identity.cluster, "ID " + identity.id];
+    $("#bodyFields").prepend(el("strong", scope.join(" · ")));
+    $("#opName").textContent = t("Edit association");
+    $("#runOperation").textContent = t("Save changes");
+    readBody = () => {
+      const changes = readFields();
+      if (!Object.keys(changes).length) throw Error(t("No changes to save"));
+      return { associations: [{ ...identity, ...changes }] };
+    };
+    return;
+  }
+  if (resource === "slurmdb/associations" && association?.id != null) {
+    const { qos, ...identity } = association;
+    value = { associations: [identity] };
+  }
+  readBody = bodyEditor($("#bodyFields"), schema, resolve, t, value, resource, loadQos);
 }
 function setRecordEditor(op, row, node) {
   const schema = resolve(
@@ -2117,6 +2177,7 @@ $("#taskDialog").onclose = () => {
 function choose(o, record) {
   $("#taskScroll").scrollTop = 0;
   selected = o;
+  readQos = null;
   $("#resultView").replaceChildren();
   $("#opName").textContent = $("#runOperation").textContent = t(
     describe(o).title,
@@ -2189,6 +2250,12 @@ function choose(o, record) {
   $("#bodyFields").replaceChildren();
   $("#bodyBlock").hidden = !o.op.requestBody;
   if (o.op.requestBody) {
+    if (resource === "slurmdb/qos" && o.method === "POST" && qosNames && qosSchema(o).properties?.name) {
+      $("#opName").textContent = record ? t("Edit QoS") + " · " + record.name : t("New QoS");
+      $("#runOperation").textContent = t(record ? "Save changes" : "Create QoS");
+      readQos = qosEditor($("#bodyFields"), qosSchema(o), resolve, record, qosNames);
+      return;
+    }
     const editPath = o.path.match(/^\/slurm\/v[\d.]+\/(job|node)\/\{(job_id|node_name)\}\/?$/);
     if (o.method === "POST" && editPath) {
       const node = editPath[1] === "node";
@@ -2220,7 +2287,7 @@ $("#request").onsubmit = (e) => {
   e.preventDefault();
   const o = selected;
   let path = o.path,
-    body;
+    body, changes;
   const query = new URLSearchParams();
   try {
     for (const input of $$("#params [data-key]"))
@@ -2234,7 +2301,8 @@ $("#request").onsubmit = (e) => {
           );
         } else query.append(input.dataset.key, input.value);
       }
-    if (!$("#bodyBlock").hidden) body = readBody();
+    if (readQos) ({ body, changes } = readQos());
+    else if (!$("#bodyBlock").hidden) body = readBody();
     validateRequest(o, query, body, reservationNames);
     if (!resolve(o.op.requestBody).required && body && typeof body === "object" && !Object.keys(body).length)
       body = undefined;
@@ -2251,6 +2319,11 @@ $("#request").onsubmit = (e) => {
     try {
       const result = describe(o).confirm ? await call(path, o.method, body) : await read(path);
       if (selected === o) {
+        if (readQos && !result?.warnings?.length) {
+          $("#taskDialog").close();
+          await navigate("qos", "replace");
+          return;
+        }
         taskFeedback(t("Operation completed"), "success");
         showResult($("#resultView"), result);
         if (describe(o).confirm) $("#taskDialog").dataset.changed = "yes";
@@ -2266,12 +2339,12 @@ $("#request").onsubmit = (e) => {
   if (!describe(o).confirm) execute();
   else
     confirmAction(
-      t(describe(o).title),
+      changes ? $("#opName").textContent : t(describe(o).title),
       [
         ...Array.from($("#params").querySelectorAll("[data-key]"))
           .filter((i) => i.value)
           .map((i) => apiField(i.dataset.key) + " = " + i.value),
-        ...summarize(body),
+        ...(changes || summarize(body)),
       ].join("\n"),
       undefined,
       execute,
@@ -2288,7 +2361,7 @@ function summarize(value, prefix = "") {
 const recordColumns = {
   reservations: ["name", "partition", "node_list", "start_time", "end_time"],
   licenses: ["LicenseName", "Total", "Used", "Free"],
-  qos: ["name", "description", "priority"],
+  qos: ["name", "id", "description", "priority"],
   clusters: ["name", "nodes", "rpc_version"],
   wckeys: ["name", "user", "cluster"],
   instances: ["node_name", "cluster", "instance_id", "instance_type"],
@@ -2326,6 +2399,10 @@ function showRecords(parent, key, rows, display) {
   search.oninput=()=>{view.search=search.value;paint();};
   table.createTHead().append(head);
   table.append(body); wrap.append(table); parent.append(tools,wrap);
+  const qosList = current === "qos" && key === "qos" && parent.closest("#resourceResult");
+  const available = qosList ? pageOperations("qos") : [];
+  const edit = available.find(op => op.method === "POST" && qosSchema(op).properties?.name);
+  const remove = available.find(op => op.method === "DELETE" && op.path.includes("{"));
   const recordPage = createPager(wrap, paint);
   function paint() {
     body.replaceChildren();
@@ -2363,10 +2440,23 @@ function showRecords(parent, key, rows, display) {
           display(cell, t("Record details"), record, 0);
       });
       const detailId = key === "jobs" && ["jobs", "history"].includes(current) ? record.job_id
-        : key === "clusters" && current === "clusters" ? record.name : null;
-      const detailOp = detailId != null ? pageOperations(current).find(isPageDetail) : null;
+        : qosList || (key === "clusters" && current === "clusters") ? record.name : null;
+      const detailOp = detailId != null ? pageDetailOperation() : null;
       td.append(detailOp ? recordDetailButton(detailOp, detailId) : toggle);
-      if (parent.closest("#resourceResult")) {
+      if (qosList && record.name) {
+        td.className = "qos-actions";
+        if (edit) td.append(actionButton("Edit", () => choose(edit, record)));
+        if (remove) {
+          const deleteButton = actionButton("Delete", () => {
+            choose(remove);
+            const input = $("#params [data-location=path]");
+            input.value = input.dataset.key === "id" ? record.id : record.name;
+            input.readOnly = true;
+          });
+          deleteButton.className = "delete-qos";
+          td.append(deleteButton);
+        }
+      } else if (parent.closest("#resourceResult")) {
         for (const op of pageOperations(current)) {
           const param = op.path.match(/\{([^}]+)\}/)?.[1];
           if (!param || (detailOp && isPageDetail(op))) continue;
@@ -2426,10 +2516,10 @@ function showResult(target, result, recordDetails = false) {
   target.replaceChildren();
   function display(parent, key, value, depth, isField = true) {
     const fieldName = isField ? apiField(key) : key;
-    if (recordDetails && depth === 0 && ["jobs", "nodes", "clusters"].includes(key) && Array.isArray(value)) {
+    if (recordDetails && depth === 0 && ["jobs", "nodes", "clusters", "qos"].includes(key) && Array.isArray(value)) {
       if (!value.length) parent.append(el("p", t("No records returned")));
       for (const item of value) {
-        const label = key === "jobs" ? t("Job ID") + " " + item.job_id : t(key === "clusters" ? "Cluster" : "Node") + " " + item.name;
+        const label = key === "jobs" ? t("Job ID") + " " + item.job_id : t(key === "qos" ? "QoS" : key === "clusters" ? "Cluster" : "Node") + " " + item.name;
         display(parent, label, item, 0, false);
       }
       return;

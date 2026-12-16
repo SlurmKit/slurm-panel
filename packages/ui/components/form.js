@@ -2,7 +2,7 @@ import { apiField } from "../i18n/index.js";
 import { jobFilters, jobRequirements, requiredInputs } from "../slurm/validation.js";
 
 // Show common fields immediately while keeping optional values out of partial updates.
-export function bodyEditor(root, schema, resolve, translate, initial, resource = "") {
+export function bodyEditor(root, schema, resolve, translate, initial, resource = "", loadQos) {
   const reservation = ["slurm/reservation", "slurm/reservations"].includes(resource);
   const submission = resource === "slurm/job/submit";
   const jobRequest = submission || resource === "slurm/job/allocate";
@@ -25,6 +25,47 @@ export function bodyEditor(root, schema, resolve, translate, initial, resource =
     node.type = "button";
     node.onclick = action;
     return node;
+  }
+  function allowedQos(row, initial = []) {
+    const selected = new Set(initial);
+    const items = element("div");
+    items.className = "allowed-qos";
+    const select = element("select");
+    select.setAttribute("aria-label", translate("Add QoS"));
+    row.append(element("legend", translate("Allowed QoS")), items, select);
+    let names = [];
+    function render(placeholder) {
+      items.replaceChildren();
+      for (const name of selected) {
+        const remove = button("Remove", () => {
+          selected.delete(name);
+          render();
+        });
+        remove.textContent = name + " ×";
+        remove.setAttribute("aria-label", translate("Remove") + " " + name);
+        items.append(remove);
+      }
+      select.replaceChildren(new Option(translate(placeholder || "Add QoS"), ""));
+      for (const name of names) if (!selected.has(name)) select.add(new Option(name, name));
+      select.disabled = select.options.length === 1;
+    }
+    select.onchange = () => {
+      if (select.value) selected.add(select.value);
+      render();
+    };
+    render("Loading…");
+    loadQos().then(values => {
+      names = new Set([...initial, ...values]);
+      render();
+    }).catch(() => {
+      names = initial;
+      render("Could not load QoS policies");
+    });
+    return () => {
+      if (initial.length === selected.size && initial.every(name => selected.has(name))) return undefined;
+      if (!selected.size) throw Error(translate("Select at least one QoS"));
+      return [...selected];
+    };
   }
   const commonKeys = [
     "name", "script", "account", "user", "cluster", "partition", "qos", "time_limit",
@@ -181,6 +222,12 @@ export function bodyEditor(root, schema, resolve, translate, initial, resource =
         const workingDirectory = jobRequest && key === "current_working_directory";
         if (!scalar || key === "script" || workingDirectory) row.className = "wide-field";
         destination.append(row);
+        if ((container === "associations" || parent === root) && key === "qos" && loadQos && property.items &&
+            (v == null || (Array.isArray(v) && v.every(item => typeof item === "string")))) {
+          destination.prepend(row);
+          entries.set(key, allowedQos(row, v ?? []));
+          return;
+        }
         const description = props[key].description || property.description;
         if (label !== key || description) row.title = [label !== key && key, description].filter(Boolean).join(" · ");
         if (reservation && reservationKeys.includes(key) && v === undefined &&
@@ -255,6 +302,7 @@ export function bodyEditor(root, schema, resolve, translate, initial, resource =
       if (reservation && (parent === root || container === "reservations")) primary = reservationKeys;
       if (resource === "slurmdb/users_association" && container === "association_condition")
         primary = ["accounts", "wckeys", "clusters", "partitions"];
+      if (container === "associations" && loadQos) primary = ["qos"];
       if (container === "qos" && ["slurmdb/qos", "slurmdb/config"].includes(resource)) primary = ["name", "id"];
       if (resource === "slurmdb/config" && parent === root)
         primary = ["accounts", "associations", "clusters", "qos", "tres", "users", "wckeys"];

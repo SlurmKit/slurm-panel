@@ -57,6 +57,10 @@
 
 `page` 支持 `jobs`、`nodes`、`partitions`、`accounts`、`users`、`associations`、`reservations`、`licenses`、`shares`、`history`、`qos`、`clusters`、`instances`、`tres`、`wckeys`、`controller`、`database` 和 `hostlists`。
 
+## 编辑服务质量策略
+
+在「服务质量」中搜索策略，点击对应行的「编辑」。核对名称和 ID 后修改优先级，或展开分组调整作业限制、资源限制和抢占策略。保存前核对变更，确认后列表会刷新并保留筛选。新策略使用「新建服务质量策略」。每行直接提供「查看」「编辑」「删除」。详情在独立页面打开，返回列表后保留筛选。删除需要确认。
+
 ## 兼容性验证
 
 - 在 Slurm 26.05.4 REST 服务上验证了登录、作业、节点、分区、关联查询和控制器 ping。该服务公开 4 个 API 版本，共 264 个版本化操作，其中 `v0.0.45` 包含 74 个。真实集群验收使用只读请求。

@@ -57,6 +57,10 @@ Navigation and form fields reflect the operations and schemas exposed by the con
 
 Supported pages are `jobs`, `nodes`, `partitions`, `accounts`, `users`, `associations`, `reservations`, `licenses`, `shares`, `history`, `qos`, `clusters`, `instances`, `tres`, `wckeys`, `controller`, `database`, and `hostlists`.
 
+## Editing QoS policies
+
+Search for a policy under **Quality of service** and select **Edit** on its row. Check the name and ID, then change the priority or expand the job limits, resource limits or preemption section. Review the changes and confirm to refresh the list with the current filters. Use **New QoS** to create a policy. Each row offers **View**, **Edit** and **Delete** when permitted. Details open on a separate page. Returning to the list preserves filters. Deletion requires confirmation.
+
 ## Compatibility testing
 
 - Read-only checks against a Slurm 26.05.4 service covered login, job, node, partition, and association queries, and controller ping. That service exposed 264 versioned operations across four API versions, including 74 operations in `v0.0.45`.
