@@ -11,6 +11,7 @@ import { partitionEditor } from "./components/partition.js";
 import { resourcePath, validateRequest } from "./slurm/validation.js";
 import { reasonHint, requestHint, warningMessages } from "./slurm/diagnostics.js";
 import { renderHome } from "./components/home.js";
+import { bindRefresh, sameData } from "./components/refresh.js";
 import { historyControls, historyPath } from "./components/job-history.js";
 import { renderProfileList } from "./components/profile-list.js";
 import { bodyEditor, formLabel } from "./components/form.js";
@@ -45,11 +46,11 @@ let forwarding = false,
   reservationNames,
   qosNames,
   partitionCluster,
-  data = [],
-  seq = 0;
+  resourceContent,
+  data = [];
 function feedback(node, value, tone = "info") {
-  node.textContent = value;
-  node.dataset.tone = tone;
+  if (node.textContent !== value) node.textContent = value;
+  if (node.dataset.tone !== tone) node.dataset.tone = tone;
 }
 const message = (value, tone) => feedback($("#message"), value, tone);
 
@@ -374,14 +375,15 @@ function call(path, method, body, target = connection) {
 }
 
 function disconnect() {
-  clearTimeout(refreshTimer);
-  seq++;
+  refresh.reset();
   resetProbe();
   $("#action").close();
   connection = null;
   spec = null;
   operations = [];
   data = [];
+  clockCells.length = 0;
+  resourceContent = undefined;
   current = null;
   selected = null;
   renderIdentity();
@@ -863,7 +865,7 @@ function limitSchema(op) {
 const isAccounting = (page) =>
   ["accounts", "users", "associations"].includes(page);
 let refreshHome;
-function showHome() {
+function showHome(stale) {
   const queries = ["jobs", "nodes", "partitions"].map(page => ({
     page, op: findOp("GET", page + "/", "slurm"),
   })).filter(item => item.op);
@@ -880,13 +882,21 @@ function showHome() {
     },
     submit: submit && (() => openOperation(submit)),
   });
-  return refreshHome();
+  return refreshHome(stale);
 }
 
 const intervalInput = $("#refreshInterval");
 const savedInterval = Number(preference("refreshInterval", "5"));
 let refreshSeconds = Number.isInteger(savedInterval) && savedInterval >= 0 && savedInterval <= 2147483 ? savedInterval : 5;
-let refreshTimer;
+const refresh = bindRefresh($("#refresh"), {
+  interval: () => connection && !$("#refresh").hidden ? refreshSeconds * 1000 : 0,
+  canRefresh,
+  async load(mode, stale) {
+    const initial = mode === "initial";
+    if (current === "home") return initial ? showHome(stale) : refreshHome(stale);
+    await loadPage(current, initial, stale);
+  },
+});
 intervalInput.value = refreshSeconds;
 intervalInput.max = 2147483;
 intervalInput.onchange = () => {
@@ -900,33 +910,21 @@ intervalInput.onchange = () => {
   } catch {
     // Keep the preference in this session.
   }
-  scheduleRefresh();
+  refresh.schedule();
 };
 function canRefresh() {
   return connection && !document.hidden && !$("#panel").hidden && !$("#refresh").hidden &&
     $("#preferences").hidden && $("#connect").hidden && $("#detailLookup").hidden &&
-    !$("dialog[open], .list-toggle[aria-expanded=true], #resourceResult .record-detail:not([hidden])") &&
+    !$("dialog[open], .list-toggle[aria-expanded=true], #resourceResult tr:not([hidden]) > .record-detail") &&
     !$("#resourceResult input:focus, .history-custom:focus-within, #panel .list-pager :is(select:open), #resourceResult details details[open]");
 }
-function scheduleRefresh() {
-  clearTimeout(refreshTimer);
-  if (!refreshSeconds || !connection || $("#refresh").hidden) return;
-  const request = seq;
-  refreshTimer = setTimeout(async () => {
-    try {
-      if (request !== seq || !canRefresh()) return;
-      if (current === "home") {
-        await refreshHome();
-      } else {
-        await loadPage(current, request, true);
-      }
-    } finally {
-      if (request === seq) scheduleRefresh();
-    }
-  }, refreshSeconds * 1000);
+function refreshAfterChange() {
+  // A read started before the write could still return the old records.
+  refresh.reset();
+  return refresh.run();
 }
 async function navigate(page, mode = "push") {
-  clearTimeout(refreshTimer);
+  refresh.reset();
   closeSettings();
   closeConnections();
   if (!$("#detailPage").hidden) {
@@ -937,7 +935,6 @@ async function navigate(page, mode = "push") {
     if (mode === "replace") history.replaceState(null, "", hash);
     else if (location.hash !== hash) history.pushState(null, "", hash);
   }
-  const request = ++seq;
   const pageChanged = current !== page;
   current = page;
   $("#search").value=columns[page]?mainView().search:"";
@@ -967,6 +964,7 @@ async function navigate(page, mode = "push") {
   $("#title").textContent = t(pages[page][0]);
 
   data = [];
+  resourceContent = undefined;
   reservationNames = undefined;
   qosNames = undefined;
   partitionCluster = undefined;
@@ -975,16 +973,38 @@ async function navigate(page, mode = "push") {
   pageControls();
   $("#home").hidden = page !== "home";
   $("#home").replaceChildren();
-  try {
-    if (page === "home") await showHome();
-    else await loadPage(page, request, false);
-  } finally {
-    if (request === seq) scheduleRefresh();
-  }
+  return refresh.run("initial");
 }
-async function loadPage(page, request, background) {
+function keepScroll(initial, paint) {
+  if (initial) return paint();
+  const positions = $$("main, #panel .overflow").map(node => [node.scrollLeft, node.scrollTop]);
+  paint();
+  $$("main, #panel .overflow").forEach((node, index) => {
+    if (positions[index]) node.scrollTo(...positions[index]);
+  });
+}
+function updateResource(result, primary, initial) {
+  const target = $("#resourceResult");
+  const {meta, ...content} = result;
+  const stamp = target.querySelector(".last-update");
+  const updated = lastUpdateText(result);
+  if (updated) delete content.last_update;
+  if (!initial && Boolean(stamp) === Boolean(updated) && sameData(content, resourceContent)) {
+    if (stamp && stamp.textContent !== updated) stamp.textContent = updated;
+    return;
+  }
+  if (current === "reservations" && Array.isArray(result.reservations))
+    reservationNames = new Set(result.reservations.map(row => row.name.toLowerCase()));
+  if (current === "qos" && Array.isArray(result.qos)) {
+    const first = !qosNames;
+    qosNames = result.qos.map(row => row.name).filter(Boolean);
+    if (first) pageControls();
+  }
+  keepScroll(initial, () => showResult(target, result, false, primary));
+  resourceContent = content;
+}
+async function loadPage(page, initial, stale) {
   const [, , group, key] = pages[page];
-  const stale = () => request !== seq || (background && !canRefresh());
   if (!columns[page]) {
     const primary = pageOperations(page).find(
       (op) =>
@@ -995,22 +1015,12 @@ async function loadPage(page, request, background) {
     );
     $("#refresh").hidden = !primary;
     if (primary) {
-      if (!background) message(t("Loading…"));
+      if (initial) message(t("Loading…"));
       try {
         const view = historyView(primary);
         const result = await read(view ? historyPath(primary.path, view.historyRange) : primary.path);
         if (!stale()) {
-          if (page === "reservations" && Array.isArray(result.reservations))
-            reservationNames = new Set(result.reservations.map(row => row.name.toLowerCase()));
-          if (page === "qos" && Array.isArray(result.qos)) {
-            qosNames = result.qos.map(row => row.name).filter(Boolean);
-            pageControls();
-          }
-          const scroll = $$("#resourceResult .overflow").map(node => [node.scrollLeft, node.scrollTop]);
-          showResult($("#resourceResult"), result, false, primary);
-          if (background) $$("#resourceResult .overflow").forEach((node, i) => {
-            if (scroll[i]) node.scrollTo(...scroll[i]);
-          });
+          updateResource(result, primary, initial);
           message("");
         }
       } catch (e) {
@@ -1020,7 +1030,7 @@ async function loadPage(page, request, background) {
     return;
   }
   $("#refresh").hidden = false;
-  if (!background) {
+  if (initial) {
     drawMainTools();
     render();
     message(t("Loading…"));
@@ -1046,19 +1056,36 @@ async function loadPage(page, request, background) {
         if (stale()) return;
       }
     }
-    data = result[key];
-    if (page === "partitions") partitionCluster = result.meta?.slurm?.cluster;
-    accountGroups = groups;
-    const wrap = $("#summaryTable .overflow");
-    const scroll = [wrap.scrollLeft, wrap.scrollTop];
-    if (!background) drawMainTools();
-    render();
-    if (background) wrap.scrollTo(...scroll);
     if (associationError) {
       message(t("Associations unavailable") + " · " + associationError.message, "error");
-      return;
+      if (accountGroups) return;
     }
-    message(warningMessages(result.warnings, !data.length).join("\n"));
+    const cluster = page === "partitions" ? result.meta?.slurm?.cluster : undefined;
+    const changed = initial || cluster !== partitionCluster || !sameData(data, result[key]) ||
+      !sameData(groups, accountGroups);
+    if (changed) {
+      data = result[key];
+      partitionCluster = cluster;
+      accountGroups = groups;
+      keepScroll(initial, () => {
+        const fields = mainFields();
+        if (!sameData(fields, mainFilterControls.fields)) drawMainTools(fields);
+        render();
+      });
+    } else if (page === "jobs" && data.some(job => job.job_state?.includes("RUNNING"))) {
+      const view = mainView();
+      // Only a time-dependent search, sort or filter can change which rows are shown.
+      if (view.search || clockFields.has(view.sort) || [...view.filters.keys()].some(key => clockFields.has(key))) {
+        filteredLists.delete(view);
+        keepScroll(false, render);
+      } else {
+        for (const { cell, row, key } of clockCells) {
+          const text = jobText(row, key);
+          if (cell.textContent !== text) cell.textContent = text;
+        }
+      }
+    }
+    if (!associationError) message(warningMessages(result.warnings, !data.length).join("\n"));
   } catch (e) {
     if (!stale()) message(e.message, "error");
   }
@@ -1069,7 +1096,6 @@ $$("nav button").forEach(
       navigate(availablePage(b.dataset.page));
     }),
 );
-$("#refresh").onclick = () => navigate(current);
 $("#search").oninput = () => {
   const view = mainView();
   view.search = $("#search").value;
@@ -1582,8 +1608,7 @@ function mainValue(row,key) {
   return i < 0 ? fieldValue(row,key) : cells(row)[i];
 }
 let mainFilterControls;
-function drawMainTools() {
-  const fields = mainFields();
+function drawMainTools(fields = mainFields()) {
   mainFilterControls = listTools($("#queueFilters"),$("#queueColumns"),fields,
     mainView(), mainValue, render, () => { $("#search").value = ""; });
 }
@@ -2071,8 +2096,9 @@ function nodeMaintenanceActions(row, td, path) {
       try {
         await call(op.path.replace("{node_name}", encodeURIComponent(row.name)), op.method, update, target);
         if (current === "nodes" && connection === target) {
-          await navigate("nodes");
-          if (!$("#message").textContent) message(t("State update request accepted."));
+          await refreshAfterChange();
+          if (current === "nodes" && connection === target && !$("#message").textContent)
+            message(t("State update request accepted."));
         }
       } catch (error) {
         message(error.message, "error");
@@ -2252,6 +2278,8 @@ function createPager(wrap, refresh) {
   };
 }
 const mainPage = createPager($("#summaryTable .overflow"), render);
+const clockFields = new Set(["time_used", "time_left"]);
+const clockCells = [];
 const filteredLists = new WeakMap();
 function matchingRows(source, view, query, valueOf, matchesQuery) {
   // Keep alternatives available when a column already has a selection.
@@ -2272,6 +2300,7 @@ function matchingRows(source, view, query, valueOf, matchesQuery) {
 }
 
 function render() {
+  clockCells.length = 0;
   const query = $("#search").value.toLowerCase().trim();
   const view = mainView(), fields = renderedFields(mainFilterControls.fields, view);
   const tree = current === "accounts" && accountGroups ? accountMatches(query, view) : null;
@@ -2348,6 +2377,8 @@ function render() {
         td.textContent = value;
         td.title = [reasonHint(value), row.state_description].filter(Boolean).join(" · ");
       } else td.textContent = filterLabel(value) ?? "—";
+      if (isQueue && clockFields.has(key) && row.job_state?.includes("RUNNING"))
+        clockCells.push({cell: td, row, key});
       tr.append(td);
     });
     const actions = el("td");
@@ -2405,7 +2436,8 @@ $("#actionForm").onsubmit = async (e) => {
 };
 function quickAction(r) {
   const cancel = current === "jobs",
-    page = current;
+    page = current,
+    target = connection;
   const op = cancel
     ? findOp("DELETE", "job/{job_id}", "slurm")
     : findOp("POST", "associations/", "slurmdb");
@@ -2448,8 +2480,9 @@ function quickAction(r) {
               },
             ],
           });
-        if (current === page) {
-          await navigate(page);
+        if (current === page && connection === target) {
+          await refreshAfterChange();
+          if (current !== page || connection !== target) return;
           if (!$("#message").textContent && !cancel) {
             const fresh = data.find((item) => item.id === r.id);
             message(
@@ -2650,10 +2683,9 @@ $("#taskDialog").onclose = () => {
     $("#resultView").replaceChildren();
     if ($("#taskDialog").dataset.changed === "yes") {
       delete $("#taskDialog").dataset.changed;
-      if (current === "partitions" && !$("#detailPage").hidden) {
-        loadPage(current, seq, false);
+      if (current) refreshAfterChange();
+      if (current === "partitions" && !$("#detailPage").hidden)
         restoreDetailPage(readRoute(location.hash, pages));
-      } else if (current) navigate(current);
     }
   }
 };
@@ -2894,7 +2926,7 @@ $("#request").onsubmit = (e) => {
         }
         if (readQos && !result?.warnings?.length) {
           $("#taskDialog").close();
-          await navigate("qos", "replace");
+          await refreshAfterChange();
           return;
         }
         if (describe(o).confirm) $("#taskDialog").dataset.changed = "yes";
@@ -3114,6 +3146,11 @@ function fieldLabel(key) {
   };
   return names[key] ? t(names[key]) : key;
 }
+function lastUpdateText(result) {
+  if (!(isSlurmNumber(result.last_update) || typeof result.last_update === "number")) return "";
+  const updated = fieldText(result, "last_update", language);
+  return updated === "—" ? "" : t("Last update") + " · " + updated;
+}
 function showResult(target, result, recordDetails = false, operation) {
   target.replaceChildren();
   function display(parent, key, value, depth, isField = true) {
@@ -3194,8 +3231,8 @@ function showResult(target, result, recordDetails = false, operation) {
   for (const [k, v] of Object.entries(result || {})) {
     if (k === "warnings" || k === "meta" || (k === "errors" && !v?.length)) continue;
     if (k === "last_update" && (isSlurmNumber(v) || typeof v === "number")) {
-      const updated = fieldText(result, k, language);
-      if (updated !== "—") target.append(el("small", t("Last update") + " · " + updated, "hint"));
+      const updated = lastUpdateText(result);
+      if (updated) target.append(el("small", updated, "hint last-update"));
       continue;
     }
     display(target, k, v, 0);

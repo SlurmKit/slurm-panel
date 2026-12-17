@@ -394,6 +394,15 @@ button:disabled:not(aside button) {
 #refresh {
   color: var(--blue);
 }
+#refresh[aria-busy="true"] { cursor: progress; }
+@media (prefers-reduced-motion: no-preference) {
+  #refresh .icon { will-change: transform; }
+  #refresh .icon.spinning { animation: refresh-turn 680ms linear infinite; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #refresh[aria-busy="true"] .icon { opacity: .55; }
+}
+@keyframes refresh-turn { to { transform: rotate(1turn); } }
 #refresh:enabled:hover, #close:hover, #detect:enabled:hover,
 #taskDialog #dismissTask:hover, .resource-tabs button:enabled:not(.primary):hover,
 #bodyFields button:enabled:hover, .connection-actions button:not(.primary):hover {

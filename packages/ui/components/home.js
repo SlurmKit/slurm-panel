@@ -42,17 +42,20 @@ export function renderHome(container, { connected, icon, openConnections, showCo
         card.onclick = () => visit(page);
         stats.append(card);
         // Each response belongs to this card, even if the user switches profiles.
-        updates.push(async () => {
+        updates.push(async stale => {
           try {
             const result = await read(op.path);
+            if (stale()) return;
             const rows = result[page];
             if (!Array.isArray(rows)) throw Error(t("The response does not match the API schema."));
             card.removeAttribute("title");
-            value.textContent = rows.length;
-            note.textContent = summary(page, rows);
+            const text = summary(page, rows);
+            if (value.textContent !== String(rows.length)) value.textContent = rows.length;
+            if (note.textContent !== text) note.textContent = text;
           } catch (error) {
-            value.textContent = "—";
-            note.textContent = t("Unavailable");
+            if (stale()) return;
+            if (value.textContent === "…") value.textContent = "—";
+            note.textContent = t(value.textContent === "—" ? "Unavailable" : "Refresh failed. Showing the last count.");
             card.title = error.message;
           }
         });
@@ -66,7 +69,7 @@ export function renderHome(container, { connected, icon, openConnections, showCo
     shortcut("link", "Connections", "Switch users, add a cluster or check permissions.", openConnections);
   }
   container.append(shortcuts);
-  return () => Promise.all(updates.map(update => update()));
+  return (stale = () => false) => Promise.all(updates.map(update => update(stale)));
 }
 
 function summary(page, rows) {

@@ -586,6 +586,7 @@ export default {
   "Auto-refresh interval (seconds)": "自动刷新间隔（秒）",
   "Short intervals increase cluster load. Set to 0 to turn off auto-refresh.": "请勿设置过短的刷新间隔，以免增加集群负载。设为 0 可关闭自动刷新。",
   "Refresh": "刷新",
+  "Refresh failed. Showing the last count.": "刷新失败，显示上次统计。",
   "Filter list": "筛选列表",
   "Search this list": "搜索当前列表",
   "Filter endpoints": "筛选接口",

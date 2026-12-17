@@ -8,6 +8,8 @@ On **Home**, choose **Connect to cluster** to get started. After connecting, sel
 
 Select the gear in the lower-left corner to open Settings (`#/settings`) and change the theme and language. The panel remembers both on this device.
 
+**Refresh** keeps the current data visible while the icon spins. Lists retain their filters, sort order and scroll position. Under **Settings → Data refresh**, change the default interval of 5 seconds or set it to `0` for manual refresh only. Short intervals increase cluster load.
+
 Enable **Compact layout** in Settings to reduce spacing throughout the panel. The preference is saved in this browser.
 
 Enable **Deep translation** to display Slurm API field names in the interface language. Hover over a translated field to see its original key. This option is off by default and uses a local dictionary.
