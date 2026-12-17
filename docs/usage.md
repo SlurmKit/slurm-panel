@@ -54,6 +54,22 @@ Navigation and form fields reflect the operations and schemas exposed by the con
 - Filter **Compute nodes** to recalculate CPU and memory totals for the matching nodes. CPU allocation uses effective CPUs when every matching node reports the value. Otherwise the label shows total CPUs. Node details distinguish scheduler allocations from OS free memory.
 - Expand **All fields** to search a record by API key, displayed name or value. Use **Show empty fields** to include unset values or **JSON** to inspect the original record.
 
+## Edit a partition
+
+1. In **Partitions**, select **Edit partition** on a row or its details page. The name is fixed. Use **New partition** to create a different partition.
+2. Compare **Current value** with **New value**. To restrict `dev` to one QoS, enter `normal` in **Allowed QoS**. A blank input keeps the current value. **Clear** explicitly sends an empty value, and **Undo** discards just that field’s change.
+3. Select **Save changes** and check the raw API paths and JSON values. For a record that includes the cluster name, the complete change list is
+
+   ```text
+   partitions[0].name = "dev"
+   partitions[0].cluster = "cluster"
+   partitions[0].qos.allowed = "normal"
+   ```
+
+Only listed fields are sent. The preview distinguishes `""`, `[]` and `null` in every language. The cluster name is omitted when the record supplies none. The [Slurm 26.05 handler](https://github.com/SchedMD/slurm/blob/slurm-26-05-6-1/src/slurmrestd/plugins/openapi/slurmctld/partitions.c#L47-L139) identifies partitions by name on the connected controller and may warn that it ignores `cluster`. Check the connection before confirming.
+
+Slurm uses the same endpoint for creation and editing. When the list endpoint is available, the panel rechecks names and edited values after confirmation. If a conflict is detected, reopen the partition to review its latest settings.
+
 ## Resource operations
 
 - In **Reservations**, enter a name, the start time, an end time or duration, resources and access rules. Use the displayed local time zone or switch to Unix seconds. Commas within a host range such as `node[01-03,05]` stay together. **Edit** on an existing reservation locks its name and sends only the fields you supply.

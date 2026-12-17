@@ -15,14 +15,15 @@ for (const key of ['job', 'jobs']) {
     body.script = first.script;
     validateRequest(submit, new URLSearchParams(), body);
     assert.equal(first.script, undefined);
-    assert.deepEqual(summarize(body).filter(line => line.includes('echo hello')), ['script = #!/bin/bash\necho hello']);
+    assert.deepEqual(summarize(body).filter(({line}) => line.includes('echo hello')),
+      [{line: 'script = "#!/bin/bash\\necho hello"', clear: false}]);
   });
 }
 
 test('confirmation distinguishes explicit clears from omitted fields', () => {
-  assert.deepEqual(summarize({ features: [] }), ['features = [] (Clear value)']);
   assert.deepEqual(summarize({ features: [], comment: 'updated', extra: { flags: {} }, weight: undefined }),
-    ['features = [] (Clear value)', 'comment = updated', 'extra.flags = {} (Clear value)']);
+    [{line: 'features = []', clear: true}, {line: 'comment = "updated"', clear: false},
+      {line: 'extra.flags = {}', clear: true}]);
 });
 
 test('old association filters migrate once and render in the current language after reload', t => {

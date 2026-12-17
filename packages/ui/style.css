@@ -1241,6 +1241,27 @@ dialog input {
   white-space: pre-wrap;
   font: 13px/1.5 var(--mono);
 }
+.api-review .hint { margin: 12px 0 6px; }
+.api-lines {
+  display: grid;
+  gap: 8px;
+  margin-block: 14px;
+  min-width: 0;
+}
+.api-lines:not(:empty) { padding: 14px; background: var(--canvas); border-radius: 12px; }
+.api-lines code {
+  font: 13px/1.6 var(--mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.clear-notice {
+  display: inline-block;
+  margin-inline-start: 8px;
+  color: var(--invalid);
+  font-size: 12px;
+  user-select: none;
+}
 .record-view {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -1552,6 +1573,19 @@ aside nav button { flex-shrink: 0; }
 }
 .record-heading { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; max-width: 100%; }
 .record-heading h2 { margin: 0; font-size: 18px; font-weight: 500; overflow-wrap: anywhere; }
+.partition-heading { width: 100%; justify-content: space-between; }
+.partition-heading button {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--blue);
+  border-radius: 20px;
+  padding: 7px 14px;
+}
+.partition-heading button:hover { background: var(--hover); }
+.partition-heading .icon { width: 16px; height: 16px; }
 .record-note { background: var(--field); border-radius: 12px; padding: 10px 14px; margin: 0; overflow-wrap: anywhere; max-width: 100%; }
 .record-facts, .resource-meters {
   display: grid;
@@ -1760,6 +1794,78 @@ main:has(> #preferences:not([hidden])) #message { display: none; }
 #taskScroll :is(input,select,textarea) { margin-block: 0; }
 .number-with-limit { display: grid; align-content: start; gap: 2px; }
 #taskScroll .job-time-unlimited input { width: auto; }
+
+.partition-editor { container-type: inline-size; }
+.partition-scope { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-bottom: 16px; }
+.partition-scope span { font-size: 13px; font-weight: 500; overflow-wrap: anywhere; }
+.partition-scope .hint { margin: 0; }
+.partition-item { --columns: minmax(0, 1.3fr) minmax(0, .9fr) minmax(205px, 1.6fr) 58px; }
+.partition-create { --columns: minmax(0, 1fr) minmax(0, 1.4fr) 58px; }
+.partition-item + .partition-item { border-top: 1px solid var(--line); margin-top: 22px; padding-top: 20px; }
+.partition-identity { display: flex; justify-content: space-between; gap: 10px; align-items: center; margin-bottom: 16px; }
+.partition-identity label { display: grid; gap: 5px; flex: 1; max-width: 380px; }
+.partition-identity strong { overflow-wrap: anywhere; }
+.partition-item:only-child:not(.partition-create) .partition-identity { display: none; }
+.partition-columns, .partition-setting {
+  display: grid;
+  grid-template-columns: var(--columns);
+  gap: 6px 12px;
+  align-items: center;
+  padding: 9px 10px;
+  overflow-wrap: anywhere;
+}
+.partition-columns { background: var(--field); color: var(--muted); border-radius: 10px; font-size: 12px; font-weight: 500; }
+.partition-setting { border-radius: 10px; margin-block: 2px; }
+.partition-setting[data-change] { background: color-mix(in srgb, var(--hover) 78%, transparent); }
+.partition-setting[data-change=clear] { background: color-mix(in srgb, var(--invalid) 8%, transparent); }
+.partition-label { font-size: 13px; font-weight: 500; }
+.partition-label code { display: block; font: 11px/1.55 var(--mono); color: var(--muted); }
+.partition-current { font-size: 13px; font-variant-numeric: tabular-nums; }
+.partition-current span { display: none; }
+.partition-input { min-width: 0; }
+.partition-input > select, .partition-input > input { width: 100%; }
+#bodyFields .partition-input :is(input:not([type=checkbox]), select) {
+  background: var(--surface);
+  padding: 7px 10px;
+  font-size: 13px;
+  border-color: var(--line);
+}
+#bodyFields .partition-input :enabled:is(input,select):hover { border-color: var(--muted); }
+#bodyFields .partition-input select:has(option[value=""]:checked) { color: var(--muted); }
+#bodyFields .partition-input input::placeholder { color: var(--muted); opacity: 1; }
+#bodyFields .partition-input option { color: light-dark(#20242a, #e4e6eb); }
+#bodyFields .partition-input .clear-input { display: none; }
+#bodyFields .partition-input .value-control select { max-width: 50%; }
+#bodyFields .partition-setting > button {
+  padding: 6px 4px;
+  border: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+#bodyFields .partition-setting > button:hover { color: var(--blue); background: var(--selected); }
+#bodyFields .partition-setting > button[data-mode="undo"] { color: var(--blue); }
+.partition-setting[data-change=clear] .partition-input { color: var(--invalid); font-size: 13px; }
+.partition-setting[data-change=clear] code { margin-inline-end: 8px; }
+.partition-setting:has(.partition-options) { align-items: start; }
+.partition-options { display: flex; flex-wrap: wrap; gap: 10px 13px; }
+.partition-options label { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; }
+.partition-section { border-top: 1px solid var(--line); }
+.partition-section > summary { padding: 12px 10px; font-weight: 500; cursor: pointer; }
+.partition-section > summary span { color: var(--blue); }
+.partition-section > summary:hover { color: var(--blue); }
+#bodyFields .partition-add { margin-top: 12px; font-size: 13px; }
+#partitionChanges { margin-right: auto; align-self: center; font-size: 13px; color: var(--muted); }
+#request footer:has(#partitionChanges:not([hidden])) { gap: 8px; flex-wrap: wrap; }
+@container (max-width: 580px) {
+  .partition-columns { display: none; }
+  .partition-setting { grid-template-columns: minmax(0, 1fr) 56px; padding: 10px 8px; gap: 8px; }
+  .partition-setting:not([data-change]) { border-bottom: 1px solid var(--line); border-radius: 0; }
+  .partition-label { grid-row: 1; grid-column: 1 / -1; }
+  .partition-label code { display: inline; margin-left: 6px; }
+  .partition-current { color: var(--muted); font-size: 12px; grid-column: 1 / -1; }
+  .partition-current span { display: inline; }
+  .partition-input { grid-column: 1; }
+}
 .column-filter { display: inline-block; }
 .column-filter .list-toggle {
   margin-inline-start: 4px;

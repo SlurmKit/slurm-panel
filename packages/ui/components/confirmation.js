@@ -1,4 +1,4 @@
-import { apiField, language, t } from "../i18n/index.js";
+import { language, t } from "../i18n/index.js";
 import { el } from "./elements.js";
 import { formatValue, isSlurmNumber, scalar, timestamps } from "./table-fields.js";
 
@@ -18,13 +18,58 @@ function changeValue(value, key) {
   return String(value);
 }
 
-export function summarize(value, prefix = "", key = "") {
-  if (value === undefined) return [];
-  if (value && typeof value === "object" && !isSlurmNumber(value) && Object.keys(value).length) {
-    return Object.entries(value).flatMap(([k, v]) =>
-      summarize(v, prefix ? prefix + "." + apiField(k) : apiField(k), k));
+// Match the JSON sent by the client, including string escaping, nulls and
+// omitted properties. Keep translations out of the copyable API expressions.
+export function summarize(body) {
+  const result = [];
+  function visit(value, path) {
+    if (Array.isArray(value) && value.some(item => item && typeof item === "object")) {
+      value.forEach((item, index) => visit(item, path + "[" + index + "]"));
+    } else if (value && typeof value === "object" && !Array.isArray(value) && Object.keys(value).length) {
+      for (const [key, item] of Object.entries(value)) {
+        const segment = /^[A-Za-z_]\w*$/.test(key)
+          ? (path ? "." : "") + key : "[" + JSON.stringify(key) + "]";
+        visit(item, path + segment);
+      }
+    } else {
+      const json = JSON.stringify(value);
+      result.push({ line: path ? path + " = " + json : json, clear: !!path && ['""', "[]", "{}", "null"].includes(json) });
+    }
   }
-  return [prefix + " = " + changeValue(value, key)];
+  if (body !== undefined) visit(JSON.parse(JSON.stringify(body)), "");
+  return result;
+}
+
+export function reviewChanges(body, parameters = [], note, comparison) {
+  const review = el("div", null, "request-review api-review");
+  if (note) review.append(el("p", note, "hint"));
+  const lines = el("div", null, "api-lines");
+  for (const [key, value] of parameters)
+    lines.append(el("code", key + " = " + JSON.stringify(value)));
+  for (const {line, clear} of summarize(body)) {
+    const row = el("div");
+    row.append(el("code", line));
+    if (clear) row.append(el("span", t("Clear value"), "clear-notice"));
+    lines.append(row);
+  }
+  review.append(lines);
+  if (comparison?.length) {
+    const changes = el("details");
+    changes.append(el("summary", t("Compare values")), el("pre", comparison.join("\n")));
+    review.append(changes);
+  }
+  if (body !== undefined) review.append(jsonSection(body));
+  return review;
+}
+
+function jsonSection(body) {
+  const section = el("details");
+  section.append(el("summary", t("Request body") + " · JSON"));
+  section.ontoggle = () => {
+    if (section.open && section.childElementCount === 1)
+      section.append(el("pre", JSON.stringify(body, null, 2)));
+  };
+  return section;
 }
 
 // Use the same labels as the editor. Keep each component identifiable and long
@@ -73,6 +118,6 @@ export function reviewRequest(body, parameters, label) {
     pair.append(term, el("dd", value));
     list.append(pair);
   }
-  section(t("Request body") + " · JSON", () => JSON.stringify(body, null, 2));
+  review.append(jsonSection(body));
   return review;
 }

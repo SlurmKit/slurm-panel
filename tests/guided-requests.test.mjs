@@ -116,7 +116,10 @@ test('confirmation keeps explicit zero, unset, unlimited and empty updates disti
     ['Job components 2 · Environment variables', 'A=2\nB=C', 'environment'],
   ]);
   assert.deepEqual(summarize({limit: {infinite: true}, clear: {set: false}, empty: [], other: {set: true}}),
-    ['limit = Unlimited', 'clear = Unset', 'empty = [] (Clear value)', 'other.set = true']);
+    [{line: 'limit.infinite = true', clear: false}, {line: 'clear.set = false', clear: false},
+      {line: 'empty = []', clear: true}, {line: 'other.set = true', clear: false}]);
+  assert.deepEqual(reviewFields({job: {time_limit: {infinite: true}, priority: {set: false}}}, label),
+    [['Time limit', 'Unlimited', 'time_limit'], ['Priority', 'Unset', 'priority']]);
 });
 
 test('server hints stay actionable and never replace an authentication error', () => {

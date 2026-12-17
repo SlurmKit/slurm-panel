@@ -1,4 +1,4 @@
-import { reviewRequest, summarize } from "./components/confirmation.js";
+import { reviewChanges, reviewRequest } from "./components/confirmation.js";
 import { el } from "./components/elements.js";
 import { listPrefix } from "./components/field-controls.js";
 import { bindTokenInput } from "./components/token-input.js";
@@ -7,6 +7,7 @@ import { associationQos } from "./components/association-qos.js";
 import { accountLevel, allPartitions, createTableView, filterLabel, saveTableView, tableScope } from "./components/table-preferences.js";
 import { discoverFields, fieldText, fieldValue, filterText, filterValues, isSlurmNumber, scalar, unspecified, queueFormats } from "./components/table-fields.js";
 import { qosEditor } from "./components/qos.js";
+import { partitionEditor } from "./components/partition.js";
 import { resourcePath, validateRequest } from "./slurm/validation.js";
 import { reasonHint, requestHint, warningMessages } from "./slurm/diagnostics.js";
 import { renderHome } from "./components/home.js";
@@ -43,6 +44,7 @@ let forwarding = false,
   selected,
   reservationNames,
   qosNames,
+  partitionCluster,
   data = [],
   seq = 0;
 function feedback(node, value, tone = "info") {
@@ -90,13 +92,17 @@ function revealInput(input) {
     node.open = true;
 }
 function showTaskError(error) {
-  const hint = requestHint(error);
+  let hint = requestHint(error);
+  if (partitionForm && hint?.field === "qos")
+    hint = {field: "qos", message: t("Check the QoS names in the partition settings.")};
   taskFeedback(hint ? hint.message + "\n" + error.message : error.message, "error");
   const key = error.field || hint?.field;
   if (!key && !error.control) return;
   const matches = $$("#bodyFields [data-field], #bodyFields [data-job-field], #params [data-key]")
     .filter(node => (node.dataset.field || node.dataset.jobField || node.dataset.key) === key && !node.closest("fieldset:disabled"));
-  const field = matches[error.component ?? 0] || matches[0];
+  const nested = partitionForm && key && $$(".partition-setting[data-change]").find(node =>
+    node.dataset.field.startsWith(key + "."));
+  const field = matches[error.component ?? 0] || matches[0] || nested;
   const input = error.control || (field?.matches("input, select, textarea") ? field : field?.querySelector("input:enabled, textarea:enabled, select:enabled"));
   if (!input) return;
   revealInput(input);
@@ -963,6 +969,7 @@ async function navigate(page, mode = "push") {
   data = [];
   reservationNames = undefined;
   qosNames = undefined;
+  partitionCluster = undefined;
   accountGroups = null;
   $("#summaryTable").hidden = $("#metrics").hidden = !columns[page];
   pageControls();
@@ -1040,6 +1047,7 @@ async function loadPage(page, request, background) {
       }
     }
     data = result[key];
+    if (page === "partitions") partitionCluster = result.meta?.slurm?.cluster;
     accountGroups = groups;
     const wrap = $("#summaryTable .overflow");
     const scroll = [wrap.scrollLeft, wrap.scrollTop];
@@ -1857,9 +1865,18 @@ function openOperation(op) {
     if (seeds[suffix] && op.op.requestBody) setBody(op, seeds[suffix]);
   }
 }
-function qosSchema(op) {
+function itemSchema(op, key) {
   const schema = resolve(resolve(op.op.requestBody).content?.["application/json"]?.schema);
-  return resolve(resolve(schema.properties?.qos).items);
+  return resolve(resolve(schema.properties?.[key]).items);
+}
+function partitionWrite(op) {
+  return op.method === "POST" && resourcePath(op) === "slurm/partitions" &&
+    itemSchema(op, "partitions").properties?.name;
+}
+function partitionEditButton(row, cluster) {
+  if (!row.name) return;
+  const write = operations.find(partitionWrite);
+  if (write) return actionButton("Edit partition", () => choose(write, row, cluster));
 }
 function historyView(op) {
   if (!op || current !== "history" || resourcePath(op) !== "slurmdb/jobs" ||
@@ -1891,8 +1908,15 @@ function pageControls() {
   const extra = el("div", null, "extra-actions");
   extra.id = "extraActions";
   for (const op of available) {
+    if (partitionWrite(op)) {
+      const create = actionButton("New partition", () => choose(op));
+      create.className = "primary";
+      create.prepend(uiIcon("add"));
+      actions.prepend(create);
+      continue;
+    }
     if (current === "qos" && search) {
-      if (op.method === "POST" && qosSchema(op).properties?.name) {
+      if (op.method === "POST" && itemSchema(op, "qos").properties?.name) {
         const create = actionButton("New QoS", () => choose(op));
         create.classList.add("primary");
         create.disabled = !qosNames;
@@ -2012,7 +2036,11 @@ function rowActions(row, td) {
       nodeMaintenanceActions(row, td, path);
       const edit = findOp("POST", path, "slurm");
       if (edit) td.append(actionButton("Edit", () => choose(edit, row)));
-    } else addLink(td, "Edit", "POST", "slurm", path, { [key]: row.name });
+    } else {
+      const edit = partitionEditButton(row, partitionCluster);
+      if (edit) td.append(edit);
+      else addLink(td, "Edit", "POST", "slurm", path, { [key]: row.name });
+    }
   }
 }
 function nodeMaintenanceActions(row, td, path) {
@@ -2439,7 +2467,7 @@ function quickAction(r) {
   );
 }
 const resolve = (schema) => resolveSchema(schema, spec);
-let readBody, readQos;
+let readBody, readQos, partitionForm;
 function showAssociationQos(row, edit, item) {
   const target = connection;
   const op = findOp("GET", "associations/", "slurmdb");
@@ -2618,23 +2646,30 @@ $("#dismissTask").onclick = () => $("#taskDialog").close();
 $("#taskDialog").onclose = () => {
   if (!$("#taskDialog").open) {
     selected = null;
+    partitionForm = null;
     $("#resultView").replaceChildren();
     if ($("#taskDialog").dataset.changed === "yes") {
       delete $("#taskDialog").dataset.changed;
-      if (current) navigate(current);
+      if (current === "partitions" && !$("#detailPage").hidden) {
+        loadPage(current, seq, false);
+        restoreDetailPage(readRoute(location.hash, pages));
+      } else if (current) navigate(current);
     }
   }
 };
 let dialogGeneration = 0;
-function choose(o, record) {
+function choose(o, record, cluster) {
   dialogGeneration++;
   $("#bodyFields").classList.remove("guided-fields");
   delete $("#taskDialog").dataset.changed;
   $("#runOperation").disabled = false;
+  $("#partitionChanges").hidden = true;
+  $("#taskScroll").inert = false;
   $("#taskScroll").scrollTop = 0;
   selected = o;
   $("#runOperation").hidden = false;
   readQos = null;
+  partitionForm = null;
   $("#resultView").replaceChildren();
   $("#opName").textContent = $("#runOperation").textContent = t(
     describe(o).title,
@@ -2720,10 +2755,25 @@ function choose(o, record) {
       $("#runOperation").textContent = t("Save changes");
       return;
     }
-    if (resource === "slurmdb/qos" && o.method === "POST" && qosNames && qosSchema(o).properties?.name) {
+    if (partitionWrite(o)) {
+      const count = $("#partitionChanges"), run = $("#runOperation");
+      run.textContent = t(record ? "Save changes" : "Create partition");
+      count.hidden = !record;
+      const update = (changed, size) => {
+        $("#opName").textContent = size > 1 ? t(record ? "Edit partitions" : "New partitions")
+          : record ? t("Edit partition") + " · " + record.name : t("New partition");
+        run.disabled = Boolean(record && !changed);
+        count.textContent = changed ? t("Changed fields") + " · " + changed : t("No changes to save");
+      };
+      partitionForm = partitionEditor($("#bodyFields"), itemSchema(o, "partitions"), resolve, record,
+        record?.cluster || cluster || partitionCluster, data, update);
+      readBody = partitionForm.read;
+      return;
+    }
+    if (resource === "slurmdb/qos" && o.method === "POST" && qosNames && itemSchema(o, "qos").properties?.name) {
       $("#opName").textContent = record ? t("Edit QoS") + " · " + record.name : t("New QoS");
       $("#runOperation").textContent = t(record ? "Save changes" : "Create QoS");
-      readQos = qosEditor($("#bodyFields"), qosSchema(o), resolve, record, qosNames);
+      readQos = qosEditor($("#bodyFields"), itemSchema(o, "qos"), resolve, record, qosNames);
       return;
     }
     if (resource === "slurmdb/associations" && record) {
@@ -2788,7 +2838,7 @@ $("#request").onsubmit = (e) => {
   clearTaskError();
   taskFeedback("");
   let path = o.path,
-    body, changes;
+    body, changes, note;
   const query = new URLSearchParams();
   try {
     for (const input of $$("#params [data-key]"))
@@ -2805,7 +2855,8 @@ $("#request").onsubmit = (e) => {
     if (readQos) ({ body, changes } = readQos());
     else if (!$("#bodyBlock").hidden) body = readBody();
     if (current === "associations" && body?.associations?.[0]?.qos && $(".association-qos"))
-      changes = [t("Saving this list replaces inheritance and local rules with a fixed list."), ...summarize(body)];
+      note = t("Saving this list replaces inheritance and local rules with a fixed list.");
+    if (partitionForm?.editing) note = t("Only the fields below will be sent. Omitted fields keep their current values.");
     validateRequest(o, query, body, reservationNames);
     if (!resolve(o.op.requestBody).required && body && typeof body === "object" && !Object.keys(body).length)
       body = undefined;
@@ -2817,13 +2868,24 @@ $("#request").onsubmit = (e) => {
   }
   if (query.size) path += queryString(o, query);
   const generation = dialogGeneration;
-  const isActive = () => generation === dialogGeneration && selected === o && $("#taskDialog").open;
+  const target = connection;
+  const isActive = () => generation === dialogGeneration && connection === target && selected === o && $("#taskDialog").open;
   const execute = async () => {
     if (!isActive()) return;
     $("#runOperation").disabled = true;
     message("");
     try {
-      const result = describe(o).confirm ? await call(path, o.method, body) : await read(path);
+      if (partitionForm) {
+        $("#taskScroll").inert = true;
+        const list = findOp("GET", "partitions/", "slurm");
+        if (list) {
+          const all = list.params.some(p => p.name === "flags" && resolve(p.schema).enum?.includes("ALL"));
+          const latest = await read(list.path + (all ? "?flags=ALL" : ""), target);
+          if (!isActive()) return;
+          partitionForm.verify(body, latest.partitions);
+        }
+      }
+      const result = describe(o).confirm ? await call(path, o.method, body, target) : await read(path, target);
       if (isActive()) {
         if ($(".association-qos") && body?.associations && !result?.warnings?.length) {
           $("#taskDialog").dataset.changed = "yes";
@@ -2836,6 +2898,14 @@ $("#request").onsubmit = (e) => {
           return;
         }
         if (describe(o).confirm) $("#taskDialog").dataset.changed = "yes";
+        if (partitionForm) {
+          if (!result?.warnings?.length) {
+            $("#taskDialog").close();
+            return;
+          }
+          $("#bodyBlock").hidden = true;
+          $("#runOperation").hidden = true;
+        }
         if (resourcePath(o) === "slurm/job/submit" && result.job_id != null) {
           submittedJob(result);
           return;
@@ -2846,17 +2916,21 @@ $("#request").onsubmit = (e) => {
       }
     } catch (err) {
       if (isActive()) {
+        $("#taskScroll").inert = false;
         showTaskError(err);
       }
     } finally {
-      if (isActive()) $("#runOperation").disabled = false;
+      if (isActive()) {
+        $("#taskScroll").inert = false;
+        $("#runOperation").disabled = false;
+      }
     }
   };
   if (!describe(o).confirm) return execute();
-  const parameters = $$("#params [data-key]").filter(i => i.value).map(i => [apiField(i.dataset.key), i.value]);
+  const parameters = $$("#params [data-key]").filter(i => i.value).map(i => [i.dataset.key, i.value]);
   const detail = body && $("#bodyFields").classList.contains("guided-fields")
     ? reviewRequest(body, parameters, key => formLabel(resourcePath(o), key))
-    : [...parameters.map(([key, value]) => key + " = " + value), ...(changes || summarize(body))].join("\n");
+    : reviewChanges(body, parameters, note, changes);
   confirmAction($("#opName").textContent, detail, undefined, execute);
 };
 const recordColumns = {
@@ -2908,7 +2982,7 @@ function showRecords(parent, key, rows, operation) {
   const saveReservation = current === "reservations" && key === "reservations" &&
     pageOperations(current).find(op => op.method === "POST" && resourcePath(op) === "slurm/reservation");
   const available = qosList ? pageOperations("qos") : [];
-  const edit = available.find(op => op.method === "POST" && qosSchema(op).properties?.name);
+  const edit = available.find(op => op.method === "POST" && itemSchema(op, "qos").properties?.name);
   const remove = available.find(op => op.method === "DELETE" && op.path.includes("{"));
   const recordPage = createPager(wrap, paint);
   function paint() {
@@ -3056,7 +3130,10 @@ function showResult(target, result, recordDetails = false, operation) {
       for (const item of value) {
         if (!item || typeof item !== "object") continue;
         if (value.length > 1) parent.append(el("h2", t(detailConfig().field) + " " + (key === "jobs" ? item.job_id : item.name)));
-        renderRecord(parent, key, item);
+        const edit = key === "partitions" && current === "partitions"
+          ? partitionEditButton(item, result.meta?.slurm?.cluster) : undefined;
+        if (edit) edit.prepend(uiIcon("edit"));
+        renderRecord(parent, key, item, edit);
       }
       return;
     }
@@ -3221,7 +3298,7 @@ function enhanceInput(input) {
     input.dispatchEvent(new Event("change", { bubbles: true }));
   };
   wrap.append(button);
-  const field = input.dataset.jobField || input.dataset.key || input.closest("fieldset")?.dataset.field || "";
+  const field = input.dataset.suggest || input.dataset.jobField || input.dataset.key || input.closest("fieldset")?.dataset.field || "";
   const key = ({users: "user", accounts: "account", node_list: "node", allowed_partitions: "partition",
     required_nodes: "node", excluded_nodes: "node"})[field] || field.replace(/_name$/, "");
   if (!input.hasAttribute("list") && input.tagName === "INPUT" &&

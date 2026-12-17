@@ -1,5 +1,6 @@
 import { apiField, language, t } from "../i18n/index.js";
 import { reasonHint } from "../slurm/diagnostics.js";
+import { partitionAllowList } from "../slurm/partitions.js";
 import { el } from "./elements.js";
 import { fieldText, fieldValue, formatValue, isSlurmNumber, scalar, timestamps } from "./table-fields.js";
 
@@ -195,18 +196,24 @@ function nodeSummary(parent, node) {
   ]);
 }
 
-function summary(parent, key, row) {
+function summary(parent, key, row, edit) {
   const read = key => fieldValue(row, key);
   if (key === "jobs") return jobSummary(parent, row);
   if (key === "nodes") return nodeSummary(parent, row);
   if (key === "partitions") {
     const state = read("partition.state") ?? read("state");
-    if (state) parent.append(stateBadge(state));
+    if (state || edit) {
+      const heading = el("div", null, "record-heading partition-heading");
+      if (state) heading.append(stateBadge(state));
+      if (edit) heading.append(edit);
+      parent.append(heading);
+    }
     facts(parent, [
       ["Nodes", read("nodes.total") ?? row.total_nodes], ["Total CPUs", read("cpus.total") ?? row.total_cpus],
       ["Default time", timeLimit(read("defaults.time"))], ["Maximum time", timeLimit(read("maximums.time"))],
       ["Node list", read("nodes.configured") ?? (typeof row.nodes === "string" ? row.nodes : null)],
-      ["Allowed accounts", read("accounts.allowed")], ["Allowed QoS", read("qos.allowed")], ["Flags", read("flags")],
+      ["Allowed accounts", partitionAllowList(row.accounts)], ["Allowed QoS", partitionAllowList(row.qos)],
+      ["Denied QoS", read("qos.deny")], ["Partition QoS", read("qos.assigned")], ["Flags", read("flags")],
     ]);
   } else if (key === "reservations") {
     facts(parent, [
@@ -263,9 +270,9 @@ export function recordFields(record) {
   return fields;
 }
 
-export function renderRecord(parent, key, row) {
+export function renderRecord(parent, key, row, edit) {
   const overview = el("div", null, "record-summary");
-  summary(overview, key, row);
+  summary(overview, key, row, edit);
   if (overview.childElementCount) parent.append(overview);
   const details = el("details", null, "record-fields");
   details.append(el("summary", t("All fields")));

@@ -16,6 +16,7 @@
     <p id="startup" role="status" data-text="Opening panel…">Opening panel…</p>
     <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
       <defs>
+        <symbol id="i-add" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
         <symbol id="i-home" viewBox="0 0 24 24">
           <path d="M3 10l9-7 9 7v10h-6v-7H9v7H3z" />
         </symbol>
@@ -473,7 +474,10 @@
           <div id="bodyBlock"><div id="bodyFields"></div></div>
           <div id="resultView" class="record-view"></div>
         </div>
-        <footer><button id="runOperation" type="submit" class="primary"></button></footer>
+        <footer>
+          <span id="partitionChanges" role="status" hidden></span>
+          <button id="runOperation" type="submit" class="primary"></button>
+        </footer>
       </form>
     </dialog>
     <dialog id="action">
