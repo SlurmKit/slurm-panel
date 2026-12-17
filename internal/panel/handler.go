@@ -229,6 +229,8 @@ func serveAsset(w http.ResponseWriter, route string) bool {
 		mediaType = "text/javascript; charset=utf-8"
 	case ".css":
 		mediaType = "text/css; charset=utf-8"
+	case ".svg":
+		mediaType = "image/svg+xml"
 	case ".png":
 		mediaType = "image/png"
 	default:

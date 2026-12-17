@@ -1,4 +1,4 @@
-# <img src="packages/ui/icon.png" width="36" height="36" align="middle" alt="" /> Slurm Panel
+# <img src="packages/ui/icon.svg" width="36" height="36" align="middle" alt="" /> Slurm Panel
 
 [![Build](https://github.com/SlurmKit/slurm-panel/actions/workflows/image.yml/badge.svg?branch=main&event=push)](https://github.com/SlurmKit/slurm-panel/actions/workflows/image.yml)
 
@@ -6,16 +6,16 @@ Slurm Panel is a modern desktop and web dashboard for [Slurm Workload Manager](h
 
 [Features](#features) · [Demo](#demo) · [Quickstart](#quickstart) · [Documentation](#documentation) · [简体中文](README.zh-CN.md)
 
-## Downloads · v0.2.5
+## Downloads · v0.2.6
 
 | Platform | Packages and images |
 | --- | --- |
-| Windows | [x64 (.exe)](https://github.com/SlurmKit/slurm-panel/releases/download/v0.2.5/slurm-panel-desktop-v0.2.5-windows-amd64.exe) |
-| macOS | [Apple Silicon (.zip)](https://github.com/SlurmKit/slurm-panel/releases/download/v0.2.5/slurm-panel-desktop-v0.2.5-macos-arm64.zip) · [Intel (.zip)](https://github.com/SlurmKit/slurm-panel/releases/download/v0.2.5/slurm-panel-desktop-v0.2.5-macos-amd64.zip) |
-| Linux | [amd64 (.deb)](https://github.com/SlurmKit/slurm-panel/releases/download/v0.2.5/slurm-panel-desktop-v0.2.5-linux-amd64.deb) · [arm64 (.deb)](https://github.com/SlurmKit/slurm-panel/releases/download/v0.2.5/slurm-panel-desktop-v0.2.5-linux-arm64.deb) |
-| Docker (Linux amd64) | `docker pull ghcr.io/slurmkit/slurm-panel:0.2.5` |
+| Windows | [x64 (.exe)](https://github.com/SlurmKit/slurm-panel/releases/download/v0.2.6/slurm-panel-desktop-v0.2.6-windows-amd64.exe) |
+| macOS | [Apple Silicon (.zip)](https://github.com/SlurmKit/slurm-panel/releases/download/v0.2.6/slurm-panel-desktop-v0.2.6-macos-arm64.zip) · [Intel (.zip)](https://github.com/SlurmKit/slurm-panel/releases/download/v0.2.6/slurm-panel-desktop-v0.2.6-macos-amd64.zip) |
+| Linux | [amd64 (.deb)](https://github.com/SlurmKit/slurm-panel/releases/download/v0.2.6/slurm-panel-desktop-v0.2.6-linux-amd64.deb) · [arm64 (.deb)](https://github.com/SlurmKit/slurm-panel/releases/download/v0.2.6/slurm-panel-desktop-v0.2.6-linux-arm64.deb) |
+| Docker (Linux amd64) | `docker pull ghcr.io/slurmkit/slurm-panel:0.2.6` |
 
-[Release notes and SHA-256 checksums](https://github.com/SlurmKit/slurm-panel/releases/tag/v0.2.5) · [All releases](https://github.com/SlurmKit/slurm-panel/releases)
+[Release notes and SHA-256 checksums](https://github.com/SlurmKit/slurm-panel/releases/tag/v0.2.6) · [All releases](https://github.com/SlurmKit/slurm-panel/releases)
 
 | Web · Cluster overview | Desktop · Job submission |
 | :---: | :---: |
@@ -46,7 +46,7 @@ Install the package for your platform and open **Slurm Panel**. See the [desktop
 Run the web dashboard locally with Docker.
 
 ```sh
-docker run -d -p 127.0.0.1:8765:8765 ghcr.io/slurmkit/slurm-panel:0.2.5
+docker run -d -p 127.0.0.1:8765:8765 ghcr.io/slurmkit/slurm-panel:0.2.6
 ```
 
 Open <http://127.0.0.1:8765>. See the [deployment guide](docs/deployment.md) for Docker Compose, offline installation, source builds, and reverse proxy configuration.

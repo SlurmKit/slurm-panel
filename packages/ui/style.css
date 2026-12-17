@@ -1186,7 +1186,7 @@ dialog input {
 .detail-field span {
   white-space: pre-wrap;
 }
-#sidebarHandle { display: none; }
+#sidebarToggle, #sidebarHandle { display: none; }
 aside {
   position: relative;
   min-width: 0;
@@ -1264,6 +1264,29 @@ aside button {
     font-size: 12px;
     pointer-events: none;
   }
+  #sidebar:not(.icons-only) .home-nav { padding-right: 44px; }
+  #sidebarToggle {
+    display: grid;
+    place-items: center;
+    position: absolute;
+    top: 21px;
+    right: 14px;
+    width: 34px;
+    min-height: 34px;
+    padding: 0;
+    color: var(--blue);
+    background: var(--selected);
+    border-radius: 50%;
+  }
+  html.compact #sidebarToggle { top: 17px; }
+  #sidebarToggle .icon { stroke-width: 2; }
+  .icons-only #sidebarToggle {
+    position: static;
+    align-self: center;
+    flex-shrink: 0;
+  }
+  #sidebarToggle[aria-expanded="false"] .icon { transform: rotate(180deg); }
+  #sidebarToggle:is(:hover, :focus-visible) { box-shadow: inset 0 0 0 1px var(--blue); }
   #sidebarHandle {
     display: grid;
     place-items: center;

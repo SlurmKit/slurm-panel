@@ -1,6 +1,9 @@
+import { t } from "../i18n/index.js";
+
 export function setupSidebar(onResize) {
   const handle = document.querySelector("#sidebarHandle");
   const sidebar = document.querySelector("#sidebar");
+  const toggle = document.querySelector("#sidebarToggle");
   setupMenu(sidebar);
   setupIconHints(sidebar);
   const storageKey = "slurm-panel.sidebarWidth";
@@ -8,6 +11,8 @@ export function setupSidebar(onResize) {
   const minimum = 178;
   const snapPoint = (iconWidth + minimum) / 2;
   const maximum = () => Math.min(420, Math.floor(window.innerWidth * 0.42));
+  const expandedKey = "slurm-panel.sidebarExpandedWidth";
+  let expandedWidth = 0;
   let preferred;
   let drag;
 
@@ -15,6 +20,11 @@ export function setupSidebar(onResize) {
     const icons = preferred === iconWidth;
     const changed = icons !== sidebar.classList.contains("icons-only");
     sidebar.classList.toggle("icons-only", icons);
+    const label = icons ? "Expand sidebar" : "Collapse sidebar";
+    toggle.dataset.title = toggle.dataset.ariaLabel = label;
+    toggle.title = t(label);
+    toggle.setAttribute("aria-label", toggle.title);
+    toggle.setAttribute("aria-expanded", String(!icons));
     if (preferred) {
       const width = icons ? iconWidth : Math.max(minimum, Math.min(preferred, maximum()));
       document.body.style.setProperty("--sidebar-width", width + "px");
@@ -30,19 +40,24 @@ export function setupSidebar(onResize) {
   }
   function commit(width) {
     preferred = width;
+    if (width !== iconWidth) expandedWidth = width;
     layout();
     try {
       if (preferred) localStorage.setItem(storageKey, preferred);
       else localStorage.removeItem(storageKey);
+      if (expandedWidth) localStorage.setItem(expandedKey, expandedWidth);
+      else localStorage.removeItem(expandedKey);
     } catch {
       return;
     }
   }
   try {
     preferred = Number(localStorage.getItem(storageKey));
+    expandedWidth = preferred === iconWidth ? Number(localStorage.getItem(expandedKey)) : preferred;
   } catch {
     preferred = 0;
   }
+  toggle.onclick = () => commit(preferred === iconWidth ? expandedWidth : iconWidth);
   handle.setAttribute("aria-valuemin", iconWidth);
   handle.onpointerdown = event => {
     if (event.button !== 0 || !event.isPrimary) return;

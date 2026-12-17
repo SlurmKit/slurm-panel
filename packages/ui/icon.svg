@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <title>Slurm Panel</title>
+  <rect x="224" y="8" width="160" height="160" rx="40" fill="#22b9ed"/>
+  <rect x="16" y="64" width="160" height="160" rx="48" fill="#0aa0ea"/>
+  <rect x="200" y="200" width="112" height="112" rx="32" fill="#1087f0"/>
+  <rect x="336" y="288" width="160" height="160" rx="48" fill="#156fef"/>
+  <rect x="128" y="344" width="160" height="160" rx="40" fill="#305be6"/>
+</svg>

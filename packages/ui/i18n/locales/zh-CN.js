@@ -120,6 +120,8 @@ export default {
   "Coordinator": "账户协调员",
   "Standard user": "普通用户",
   "Switch to a connection with access to this operation.": "请切换到有权执行此操作的连接。",
+  "Collapse sidebar": "收起侧栏",
+  "Expand sidebar": "展开侧栏",
   "Resize sidebar": "调整侧栏宽度",
   "Invalid connection link.": "连接链接无效。",
   "Connection name (optional)": "连接名称（选填）",

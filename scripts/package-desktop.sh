@@ -63,6 +63,7 @@ case "$platform" in
     files=$work/debian
     mkdir -p "$files/DEBIAN" "$files/usr/bin" "$files/usr/share/applications" "$files/usr/share/doc/slurm-panel-desktop"
     install -m 755 "$binary" "$files/usr/bin/slurm-panel-desktop"
+    install -Dm644 packages/ui/icon.svg "$files/usr/share/icons/hicolor/scalable/apps/slurm-panel.svg"
     install -Dm644 packages/ui/icon.png "$files/usr/share/icons/hicolor/512x512/apps/slurm-panel.png"
     install -Dm644 packages/ui/favicon.png "$files/usr/share/icons/hicolor/48x48/apps/slurm-panel.png"
     install -m 644 apps/desktop/packaging/slurm-panel.desktop "$files/usr/share/applications/"
