@@ -17,9 +17,13 @@ Slurm Panel is a modern desktop and web dashboard for [Slurm Workload Manager](h
 
 [Release notes and SHA-256 checksums](https://github.com/SlurmKit/slurm-panel/releases/tag/v0.4.0) · [All releases](https://github.com/SlurmKit/slurm-panel/releases)
 
-| Web · Cluster overview | Desktop · Job submission |
+**Development preview** · Check available GPUs, NPUs, FPGAs and MPS shares on the home page. Expand **GPU** to see allocations by model.
+
+| Web · Cluster overview | Desktop · Job queue |
 | :---: | :---: |
-| [![Cluster overview in a browser with job, node, and partition counts](docs/images/web-home.png)](docs/images/web-home.png) | [![Job submission in a dark desktop window with script, working directory, and environment fields](docs/images/desktop-submit.png)](docs/images/desktop-submit.png) |
+| [![Cluster overview showing GPU allocation by model, MPS shares, NPUs and FPGAs](docs/images/web-home.png)](docs/images/web-home.png) | [![Desktop job queue showing running and pending jobs across multiple partitions](docs/images/desktop-queue.png)](docs/images/desktop-queue.png) |
+
+[Light overview](docs/images/home-light.png) · [Dark overview](docs/images/home-dark.png) · [Job submission for 64 H100 nodes](docs/images/desktop-submit.png)
 
 ## Features
 
@@ -30,9 +34,9 @@ Slurm Panel is a modern desktop and web dashboard for [Slurm Workload Manager](h
 
 ## Demo
 
-Connect to the cluster, select **Compute nodes** on the home page, and search for `compute-0`. Open **Node details** to check the core count and CPU load.
+After connecting, open [**Partitions**](docs/images/web-partitions.png) to find the node range for `gpu-h100`. In [**Compute nodes**](docs/images/web-nodes.png), search for `h100-0033` and open **Node details** to see which GPUs are allocated.
 
-![Connecting to Slurm, searching for a compute node, and inspecting its details](docs/images/node-tour.gif)
+![Connecting to Slurm, browsing partitions and inspecting GPU allocation on node h100-0033](docs/images/node-tour.gif)
 
 ## Quickstart
 

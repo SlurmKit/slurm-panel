@@ -17,9 +17,13 @@ Slurm Panel 是面向 [Slurm Workload Manager](https://slurm.schedmd.com/) 的�
 
 [发布说明与 SHA-256 校验文件](https://github.com/SlurmKit/slurm-panel/releases/tag/v0.4.0) · [所有版本](https://github.com/SlurmKit/slurm-panel/releases)
 
-| Web 版 · 集群首页 | 桌面版 · 提交作业 |
+**开发版预览** · 首页展示 GPU、NPU、FPGA 和 MPS 共享配额的分配情况。展开 **GPU** 可按型号查看余量。
+
+| Web 版 · 集群首页 | 桌面版 · 作业队列 |
 | :---: | :---: |
-| [![浏览器中的集群首页，显示作业、节点和分区概览](docs/images/web-home-zh-CN.png)](docs/images/web-home-zh-CN.png) | [![深色桌面窗口中的作业提交表单，显示脚本、工作目录和环境变量](docs/images/desktop-submit-zh-CN.png)](docs/images/desktop-submit-zh-CN.png) |
+| [![集群首页按型号展示 GPU 分配情况，同时列出 MPS 共享配额、NPU 和 FPGA](docs/images/web-home-zh-CN.png)](docs/images/web-home-zh-CN.png) | [![桌面版作业队列，展示各分区正在运行和排队的作业](docs/images/desktop-queue-zh-CN.png)](docs/images/desktop-queue-zh-CN.png) |
+
+[浅色首页](docs/images/home-zh-CN-light.png) · [深色首页](docs/images/home-zh-CN-dark.png) · [申请 64 个 H100 节点的作业提交表单](docs/images/desktop-submit-zh-CN.png)
 
 ## 核心特性
 
@@ -30,9 +34,9 @@ Slurm Panel 是面向 [Slurm Workload Manager](https://slurm.schedmd.com/) 的�
 
 ## 操作演示
 
-连接集群后，在首页选择 **计算节点**，搜索 `compute-0`，再打开 **节点详情** 查看核心数和 CPU 负载。
+连接集群后，在[**分区**](docs/images/web-partitions-zh-CN.png)中查看 `gpu-h100` 的节点范围。进入[**计算节点**](docs/images/web-nodes-zh-CN.png)搜索 `h100-0033`，打开 **节点详情** 查看已分配的 GPU 编号。
 
-![连接 Slurm 集群、搜索计算节点并查看节点详情的操作演示](docs/images/node-tour-zh-CN.gif)
+![连接 Slurm 集群、浏览分区并查看 h100-0033 节点的 GPU 分配情况](docs/images/node-tour-zh-CN.gif)
 
 ## 快速开始
 
