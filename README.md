@@ -6,16 +6,16 @@ Slurm Panel is a modern desktop and web dashboard for [Slurm Workload Manager](h
 
 [Features](#features) · [Demo](#demo) · [Quickstart](#quickstart) · [Documentation](#documentation) · [简体中文](README.zh-CN.md)
 
-## Downloads · v0.2.7
+## Downloads · v0.3.0
 
 | Platform | Packages and images |
 | --- | --- |
-| Windows | [x64 (.exe)](https://github.com/SlurmKit/slurm-panel/releases/download/v0.2.7/slurm-panel-desktop-v0.2.7-windows-amd64.exe) |
-| macOS | [Apple Silicon (.zip)](https://github.com/SlurmKit/slurm-panel/releases/download/v0.2.7/slurm-panel-desktop-v0.2.7-macos-arm64.zip) · [Intel (.zip)](https://github.com/SlurmKit/slurm-panel/releases/download/v0.2.7/slurm-panel-desktop-v0.2.7-macos-amd64.zip) |
-| Linux | [amd64 (.deb)](https://github.com/SlurmKit/slurm-panel/releases/download/v0.2.7/slurm-panel-desktop-v0.2.7-linux-amd64.deb) · [arm64 (.deb)](https://github.com/SlurmKit/slurm-panel/releases/download/v0.2.7/slurm-panel-desktop-v0.2.7-linux-arm64.deb) |
-| Docker (Linux amd64) | `docker pull ghcr.io/slurmkit/slurm-panel:0.2.7` |
+| Windows | [x64 (.exe)](https://github.com/SlurmKit/slurm-panel/releases/download/v0.3.0/slurm-panel-desktop-v0.3.0-windows-amd64.exe) |
+| macOS | [Apple Silicon (.zip)](https://github.com/SlurmKit/slurm-panel/releases/download/v0.3.0/slurm-panel-desktop-v0.3.0-macos-arm64.zip) · [Intel (.zip)](https://github.com/SlurmKit/slurm-panel/releases/download/v0.3.0/slurm-panel-desktop-v0.3.0-macos-amd64.zip) |
+| Linux | [amd64 (.deb)](https://github.com/SlurmKit/slurm-panel/releases/download/v0.3.0/slurm-panel-desktop-v0.3.0-linux-amd64.deb) · [arm64 (.deb)](https://github.com/SlurmKit/slurm-panel/releases/download/v0.3.0/slurm-panel-desktop-v0.3.0-linux-arm64.deb) |
+| Docker (Linux amd64) | `docker pull ghcr.io/slurmkit/slurm-panel:0.3.0` |
 
-[Release notes and SHA-256 checksums](https://github.com/SlurmKit/slurm-panel/releases/tag/v0.2.7) · [All releases](https://github.com/SlurmKit/slurm-panel/releases)
+[Release notes and SHA-256 checksums](https://github.com/SlurmKit/slurm-panel/releases/tag/v0.3.0) · [All releases](https://github.com/SlurmKit/slurm-panel/releases)
 
 | Web · Cluster overview | Desktop · Job submission |
 | :---: | :---: |
@@ -24,8 +24,9 @@ Slurm Panel is a modern desktop and web dashboard for [Slurm Workload Manager](h
 ## Features
 
 - **REST API coverage across versions.** Slurm Panel discovers the APIs your cluster supports, selects the newest available version of each operation by default, and adapts controls to detected permissions. On the Slurm 26.05.6 test cluster, it covers all **264 operations** advertised across `v0.0.42` through `v0.0.45`, counting each version separately.
-- **Forms tailored to Slurm tasks.** Required fields stay visible while advanced options expand on demand. Before submitting a batch job, the panel checks working directory and environment requirements for the job type. When creating a reservation, it checks timing, resources, and access rules and flags missing inputs.
-- **A responsive cluster dashboard.** Open the job queue, nodes, or partitions from the home page. Use filters and customizable columns to find a resource, then open its details to inspect its state. Resize the sidebar on desktop or use the navigation drawer on smaller screens.
+- **Guided job submission and reservations.** Fill empty fields from common `#SBATCH` directives, enter memory in GiB and choose dates in local time. Review the exact request before submitting. Common Slurm errors point back to the relevant field.
+- **Job and resource diagnostics.** Inspect why a job is waiting, compare requested and allocated resources, and review steps and exit codes in job history. Filter the node list to see CPU and memory allocation for the selected nodes.
+- **A responsive dashboard.** Customize columns and filters for each connection. Open a record to see its key fields, search nested values or inspect the original JSON. The layout adapts to desktop windows and small screens.
 
 ## Demo
 
@@ -46,7 +47,7 @@ Install the package for your platform and open **Slurm Panel**. See the [desktop
 Run the web dashboard locally with Docker.
 
 ```sh
-docker run -d -p 127.0.0.1:8765:8765 ghcr.io/slurmkit/slurm-panel:0.2.7
+docker run -d -p 127.0.0.1:8765:8765 ghcr.io/slurmkit/slurm-panel:0.3.0
 ```
 
 Open <http://127.0.0.1:8765>. See the [deployment guide](docs/deployment.md) for Docker Compose, offline installation, source builds, and reverse proxy configuration.
@@ -66,9 +67,10 @@ Enter your Slurm REST API URL, including any gateway path prefix, and paste your
 
 ## Contributing
 
-The dashboard lives in `packages/ui/`. The web and desktop entry points share request handling in `internal/panel/`. Run the Go tests before opening a pull request:
+The dashboard lives in `packages/ui/`. The web and desktop entry points share request handling in `internal/panel/`. Run the dashboard and backend tests before opening a pull request.
 
 ```sh
+node --test tests/*.test.mjs
 go test ./internal/panel
 ```
 

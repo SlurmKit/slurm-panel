@@ -1,29 +1,30 @@
-import { summarize } from "./components/confirmation.js";
+import { reviewRequest, summarize } from "./components/confirmation.js";
+import { el } from "./components/elements.js";
+import { listPrefix } from "./components/field-controls.js";
+import { bindTokenInput } from "./components/token-input.js";
+import { nodeAllocation, renderRecord, stateBadge } from "./components/record-details.js";
 import { associationQos } from "./components/association-qos.js";
 import { accountLevel, allPartitions, createTableView, filterLabel, saveTableView, tableScope } from "./components/table-preferences.js";
-import { discoverFields, fieldText, fieldValue, filterText, filterValues, unspecified, queueFormats } from "./components/table-fields.js";
+import { discoverFields, fieldText, fieldValue, filterText, filterValues, isSlurmNumber, scalar, unspecified, queueFormats } from "./components/table-fields.js";
 import { qosEditor } from "./components/qos.js";
 import { resourcePath, validateRequest } from "./slurm/validation.js";
+import { reasonHint, requestHint, warningMessages } from "./slurm/diagnostics.js";
 import { renderHome } from "./components/home.js";
+import { historyControls, historyPath } from "./components/job-history.js";
 import { renderProfileList } from "./components/profile-list.js";
-import { bodyEditor } from "./components/form.js";
+import { bodyEditor, formLabel } from "./components/form.js";
 import { setupSidebar, revealCurrentNav } from "./components/sidebar.js";
 import { identify, migrateProfile, profiles, readRoute, routeHash, sameProfile, saveProfile } from "./components/connections.js";
 import { apiField, deepTranslation, language, setDeepTranslation, setLanguage, t } from "./i18n/index.js";
 import { inspectAccess, visibleOperation } from "./slurm/access.js";
 import { createSlurmClient, isPermissionDenied, normalize } from "./slurm/client.js";
-import { catalog, resolveSchema } from "./slurm/openapi.js";
+import { catalog, isAccountFlag, queryString, resolveSchema } from "./slurm/openapi.js";
 import { describe, pages } from "./slurm/resources.js";
 
 const client = createSlurmClient(location.href);
 const $ = (selector) => document.querySelector(selector);
 const $$ = (selector) => [...document.querySelectorAll(selector)];
-function el(tag, value, className) {
-  const node = document.createElement(tag);
-  if (value != null) node.textContent = value;
-  if (className) node.className = className;
-  return node;
-}
+const tokenInput = bindTokenInput($("#token"));
 function pageOperations(page) {
   const unique = new Map();
   for (const op of operations) {
@@ -76,6 +77,41 @@ function taskFeedback(value, tone) {
   $("#expandError").setAttribute("aria-expanded", "false");
   $("#expandError").hidden = tone !== "error" || note.scrollHeight <= note.clientHeight;
 }
+function revealInput(input) {
+  const picker = input.closest(".field-picker");
+  if (picker && input.closest("[hidden]")) {
+    const search = picker.querySelector("input[type=search]");
+    if (search) {
+      search.value = "";
+      search.dispatchEvent(new Event("input"));
+    }
+  }
+  for (let node = input.closest("details"); node; node = node.parentElement.closest("details"))
+    node.open = true;
+}
+function showTaskError(error) {
+  const hint = requestHint(error);
+  taskFeedback(hint ? hint.message + "\n" + error.message : error.message, "error");
+  const key = error.field || hint?.field;
+  if (!key && !error.control) return;
+  const matches = $$("#bodyFields [data-field], #bodyFields [data-job-field], #params [data-key]")
+    .filter(node => (node.dataset.field || node.dataset.jobField || node.dataset.key) === key && !node.closest("fieldset:disabled"));
+  const field = matches[error.component ?? 0] || matches[0];
+  const input = error.control || (field?.matches("input, select, textarea") ? field : field?.querySelector("input:enabled, textarea:enabled, select:enabled"));
+  if (!input) return;
+  revealInput(input);
+  input.setAttribute("aria-invalid", "true");
+  input.setAttribute("aria-errormessage", "taskMessage");
+  input.focus({preventScroll:true});
+  input.scrollIntoView({block:"center"});
+}
+function clearTaskError() {
+  for (const input of $$('#request [aria-errormessage="taskMessage"]')) {
+    input.removeAttribute("aria-invalid");
+    input.removeAttribute("aria-errormessage");
+  }
+}
+$("#request").addEventListener("input", clearTaskError);
 $("#expandError").onclick = event => {
   const button = event.currentTarget;
   button.setAttribute("aria-expanded", String(button.getAttribute("aria-expanded") !== "true"));
@@ -192,7 +228,7 @@ function loadProfile(profile) {
   renderEndpoints();
   $("#profileName").value = profile?.name || "";
   $("#endpoint").value = profile?.endpoint || preset;
-  $("#token").value = profile?.token || "";
+  tokenInput.set(profile?.token || "");
   autofilledFor = profile?.token ? profile.endpoint : "";
   $("#connectVersion").value = profile?.version || "";
   $("#rememberAddress").checked = Boolean(profile?.rememberAddress);
@@ -200,7 +236,7 @@ function loadProfile(profile) {
   resetProbe();
 }
 $("#endpoint").oninput = () => {
-  if (autofilledFor) $("#token").value = "";
+  if (autofilledFor) tokenInput.set("");
   autofilledFor = "";
   editingKey = "";
 };
@@ -357,7 +393,7 @@ function disconnect() {
   delete $("#taskDialog").dataset.changed;
   $("#taskDialog").close();
   $("#resourceResult").replaceChildren();
-  $("#token").value = "";
+  tokenInput.set("");
 
   $("#summaryTable tbody").replaceChildren();
   $$("nav button").forEach((b) => {
@@ -551,8 +587,7 @@ async function checkConnection(login, resumePage = null, restored = null) {
     errorField = $("#token");
     if (autofilledFor && endpoint !== autofilledFor)
       throw Error(t("The endpoint changed. Enter its token."));
-    const token = $("#token")
-      .value.trim()
+    const token = tokenInput.get().trim()
       .replace(/^SLURM_JWT=/, "")
       .trim();
     const { exp, nbf, username } = tokenClaims(token),
@@ -590,7 +625,7 @@ async function checkConnection(login, resumePage = null, restored = null) {
     const storageMessage = restored ? "" : rememberConnection(target);
     if (!restored || !preference("lastLogin", "")) markLastLogin(target.key);
     autofilledFor = "";
-    $("#token").value = "";
+    tokenInput.set("");
     $("#status").textContent = t("Connected");
     $("#status").className = "online";
     let route = readRoute(location.hash, pages);
@@ -616,7 +651,7 @@ async function checkConnection(login, resumePage = null, restored = null) {
   } catch (e) {
     if (resumePage && id === checkId) {
       clearSession();
-      $("#token").value = "";
+      tokenInput.set("");
       autofilledFor = "";
     }
 
@@ -657,7 +692,7 @@ function closeConnections() {
   $("#profileGroups").replaceChildren();
   $("#connection").classList.remove("active");
   $("#connection").removeAttribute("aria-current");
-  $("#token").value = "";
+  tokenInput.set("");
   autofilledFor = "";
   editingKey = "";
   resetProbe();
@@ -865,7 +900,7 @@ function canRefresh() {
   return connection && !document.hidden && !$("#panel").hidden && !$("#refresh").hidden &&
     $("#preferences").hidden && $("#connect").hidden && $("#detailLookup").hidden &&
     !$("dialog[open], .list-toggle[aria-expanded=true], #resourceResult .record-detail:not([hidden])") &&
-    !$("#resourceResult input:focus, #panel .list-pager :is(select:open), #resourceResult details details[open]");
+    !$("#resourceResult input:focus, .history-custom:focus-within, #panel .list-pager :is(select:open), #resourceResult details details[open]");
 }
 function scheduleRefresh() {
   clearTimeout(refreshTimer);
@@ -955,7 +990,8 @@ async function loadPage(page, request, background) {
     if (primary) {
       if (!background) message(t("Loading…"));
       try {
-        const result = await read(primary.path);
+        const view = historyView(primary);
+        const result = await read(view ? historyPath(primary.path, view.historyRange) : primary.path);
         if (!stale()) {
           if (page === "reservations" && Array.isArray(result.reservations))
             reservationNames = new Set(result.reservations.map(row => row.name.toLowerCase()));
@@ -1014,7 +1050,7 @@ async function loadPage(page, request, background) {
       message(t("Associations unavailable") + " · " + associationError.message, "error");
       return;
     }
-    message((result.warnings || []).map((w) => w.description).join(" / "));
+    message(warningMessages(result.warnings, !data.length).join("\n"));
   } catch (e) {
     if (!stale()) message(e.message, "error");
   }
@@ -1097,6 +1133,8 @@ function fitColumns(table, fields, view, choices) {
     const rows = Array.from(table.tBodies[0].rows);
     const regular = rows.filter(row => row.cells.length === headers.length);
     const spanning = rows.filter(row => row.cells.length === 1);
+    // Measure the original cells when the window or sidebar is resized.
+    for (const badge of table.querySelectorAll("td:first-child > .compact-state")) badge.remove();
     for (const cell of headers) cell.hidden = false;
     for (const row of regular) for (const cell of row.cells) cell.hidden = false;
     for (const row of spanning) row.cells[0].colSpan = headers.length;
@@ -1120,6 +1158,19 @@ function fitColumns(table, fields, view, choices) {
       headers[i].hidden = true;
       for (const row of regular) row.cells[i].hidden = true;
     });
+    const stateIndex = keys.findIndex(key => ["state", "job_state", "state.current"].includes(key));
+    if (!view.selectedColumns && stateIndex > 0 && !chosen.has(keys[stateIndex])) {
+      for (const row of regular) {
+        const badge = row.cells[stateIndex].querySelector(".state");
+        if (!badge?.dataset.state || badge.dataset.state === "—") continue;
+        const mini = badge.cloneNode(false);
+        mini.classList.add("compact-state");
+        mini.textContent = badge.dataset.state;
+        mini.title = badge.textContent;
+        mini.setAttribute("aria-label", t("State") + " · " + badge.textContent);
+        row.cells[0].append(mini);
+      }
+    }
     for (const row of spanning) row.cells[0].colSpan = chosen.size + 1;
     const boxes = choices.querySelectorAll("[data-column]");
     for (const box of boxes) box.checked = chosen.has(box.dataset.column);
@@ -1497,7 +1548,7 @@ function listTools(filters, choices, fields, view, valueOf, refresh, resetSearch
 }
 const mainKeys = {
   accounts:["name","organization","description"], users:["name","account","administrator_level"],
-  nodes:["name","state","cpus","alloc_cpus","real_memory","partitions"],
+  nodes:["name","state","cpus","effective_cpus","alloc_cpus","real_memory","partitions"],
   partitions:["name","state","nodes","node_count","cpus"],
   associations:["cluster","account","user","partition","qos","default.qos"],
 };
@@ -1535,7 +1586,8 @@ const columns = {
   nodes: [
     "Node",
     "State",
-    "CPUs",
+    "Total CPUs",
+    "Effective CPUs",
     "Allocated CPUs",
     "Memory (MiB)",
     "Partitions",
@@ -1556,6 +1608,7 @@ function cells(r) {
       r.name,
       state(r.state),
       r.cpus,
+      r.effective_cpus,
       r.alloc_cpus,
       r.real_memory,
       state(r.partitions),
@@ -1600,11 +1653,15 @@ function addLink(parent, ...args) {
 }
 const jobDetail = { resource: "job", parameter: "job_id", title: "Job details", field: "Job ID" };
 const nodeDetail = { resource: "node", parameter: "node_name", title: "Node details", field: "Node" };
+const partitionDetail = { resource: "partition", parameter: "partition_name", title: "Partition details", field: "Partition" };
+const reservationDetail = { resource: "reservation", parameter: "reservation_name", title: "Reservation details", field: "Reservation" };
 const clusterDetail = { resource: "cluster", parameter: "cluster_name", title: "Cluster details", field: "Cluster" };
 const qosDetail = { resource: "qos", parameter: "qos", title: "QoS details", field: "QoS" };
 const accountDetail = { resource: "account", parameter: "account_name", title: "Account details", field: "Account" };
 const userDetail = { resource: "user", parameter: "user_name", title: "User details", field: "User" };
 function detailConfig() {
+  if (current === "partitions") return partitionDetail;
+  if (current === "reservations") return reservationDetail;
   if (current === "accounts") return accountDetail;
   if (current === "users") return userDetail;
   if (current === "qos") return qosDetail;
@@ -1614,7 +1671,7 @@ function detailConfig() {
 function isPageDetail(op) {
   if (current === "qos") return op.method === "GET" && /^slurmdb\/qos\/\{[^}]+\}$/.test(resourcePath(op));
   if (current === "users" && resourcePath(op) === "slurmdb/user/{name}") return op.method === "GET";
-  if (!["jobs", "history", "nodes", "clusters", "accounts", "users"].includes(current) || op.method !== "GET") return false;
+  if (!["jobs", "history", "nodes", "partitions", "reservations", "clusters", "accounts", "users"].includes(current) || op.method !== "GET") return false;
   const { resource, parameter } = detailConfig();
   return op.path.replace(/\/$/, "").endsWith("/" + resource + "/{" + parameter + "}");
 }
@@ -1635,13 +1692,7 @@ async function loadPageDetail(container, op, id, query = "") {
     if (!id?.trim() || [".", ".."].includes(id) || id.includes("/")) throw Error(t("Invalid path parameter"));
     const listOnly = current === "qos" && !op.path.includes("{");
     if (current === "accounts" || current === "users") {
-      const params = new URLSearchParams(query);
-      for (const param of op.params.map(p => resolve(p))) {
-        if (param.in === "query" && ["with_assocs", "with_coords", "with_wckeys"].includes(param.name) && !params.has(param.name)) {
-          params.set(param.name, "true");
-        }
-      }
-      query = params.size ? "?" + params : "";
+      query = queryString(op, query, true);
     }
     const result = await read(op.path.replace(/\{[^}]+\}/, encodeURIComponent(id)) + query);
     if (listOnly) result.qos = (result.qos || []).filter(item => item.name === id);
@@ -1745,8 +1796,12 @@ function openDetailLookup(op) {
   more.append(el("summary", t("More filters")));
   for (const p of op.params.map(p => resolve(p)).filter(p => p.in === "query")) {
     const field = el("label", fieldLabel(p.name) + (p.required ? " *" : ""));
-    const control = el(p.schema?.enum ? "select" : "input");
-    if (p.schema?.enum) {
+    const flag = isAccountFlag(op, p.name);
+    const control = el(flag || p.schema?.enum ? "select" : "input");
+    if (flag) {
+      for (const [key, value] of [["Automatic", ""], ["Yes", "true"], ["No", "false"]])
+        control.add(new Option(t(key), value));
+    } else if (p.schema?.enum) {
       for (const value of ["", ...p.schema.enum]) control.add(new Option(value, value));
     }
     control.name = p.name;
@@ -1798,8 +1853,6 @@ function openOperation(op) {
           { account: accounts?.length === 1 ? accounts[0] : "", user: "", cluster: "" },
         ],
       },
-      "job/allocate": { job: {} },
-      "job/submit": { script: "#!/bin/bash\n", job: {} },
     };
     if (seeds[suffix] && op.op.requestBody) setBody(op, seeds[suffix]);
   }
@@ -1807,6 +1860,11 @@ function openOperation(op) {
 function qosSchema(op) {
   const schema = resolve(resolve(op.op.requestBody).content?.["application/json"]?.schema);
   return resolve(resolve(schema.properties?.qos).items);
+}
+function historyView(op) {
+  if (!op || current !== "history" || resourcePath(op) !== "slurmdb/jobs" ||
+      !["start_time", "end_time"].every(name => op.params.some(p => p.in === "query" && p.name === name))) return;
+  return listView("history/jobs", recordColumns.jobs);
 }
 function pageControls() {
   const tabs = $("#accountTabs"),
@@ -1878,6 +1936,12 @@ function pageControls() {
     more.prepend(uiIcon("sliders"));
     actions.append(more, extra);
   }
+  const historyList = historyView(available.find(op => op.method === "GET" && resourcePath(op) === "slurmdb/jobs"));
+  if (historyList) historyControls(actions, historyList.historyRange, range => {
+    historyList.historyRange = range;
+    saveTableView(historyList);
+    navigate("history", "replace");
+  });
 }
 function canManageJob(row) {
   const { role, username } = connection.access;
@@ -1942,12 +2006,10 @@ function rowActions(row, td) {
     const node = current === "nodes";
     const key = node ? "node_name" : "partition_name";
     const path = (node ? "node" : "partition") + "/{" + key + "}";
+    const detail = findOp("GET", path, "slurm");
+    if (detail) td.append(recordDetailButton(detail, row.name));
     if (node) {
-      const detail = findOp("GET", path, "slurm");
-      if (detail) td.append(recordDetailButton(detail, row.name));
       nodeMaintenanceActions(row, td, path);
-    } else addLink(td, "Record details", "GET", "slurm", path, { [key]: row.name });
-    if (node) {
       const edit = findOp("POST", path, "slurm");
       if (edit) td.append(actionButton("Edit", () => choose(edit, row)));
     } else addLink(td, "Edit", "POST", "slurm", path, { [key]: row.name });
@@ -2125,7 +2187,7 @@ function createPager(wrap, refresh) {
   const [previous, next] = pager.querySelectorAll(".pager-step");
   const number = pager.querySelector(".page-number");
   return (rows, view, query) => {
-    const criteria = JSON.stringify([query, [...view.filters], view.sort, view.direction, language]);
+    const criteria = JSON.stringify([query, [...view.filters], view.sort, view.direction, language, view.historyRange]);
     if (view.pageCriteria !== criteria) {
       view.pageCriteria = criteria;
       view.page = 1;
@@ -2213,9 +2275,15 @@ function render() {
       [t("User"), new Set(rows.map((r) => r.user).filter(Boolean)).size],
     );
   const icons = isQueue ? ["jobs", "play", "clock"] : ["layers", "associations", "shares"];
+  if (current === "nodes") {
+    for (const {label, value} of nodeAllocation(rows)) stats.push([label, value]);
+    icons[1] = "resources";
+    icons[2] = "database";
+  }
   $("#metrics").replaceChildren(
     ...stats.map(([label, n, status], index) => {
       const box = el(isQueue ? "button" : "div", null, "metric");
+      if (current === "nodes" && index) box.classList.add("allocation");
       if (isQueue) {
         const selected = view.filters.get("job_state") || [];
         const active = status ? selected.length === 1 && selected[0] === status : !selected.length;
@@ -2247,9 +2315,10 @@ function render() {
         (current === "jobs" && key === "job_state") ||
         (["nodes", "partitions"].includes(current) && key === "state")
       ) {
-        const badge = el("span", value, "state");
-        badge.dataset.state = String(value).split(",")[0];
-        td.append(badge);
+        td.append(stateBadge(value));
+      } else if (current === "jobs" && key === "state_reason" && row.job_state?.includes("PENDING")) {
+        td.textContent = value;
+        td.title = [reasonHint(value), row.state_description].filter(Boolean).join(" · ");
       } else td.textContent = filterLabel(value) ?? "—";
       tr.append(td);
     });
@@ -2260,7 +2329,8 @@ function render() {
   }
   if (!body.rows.length) {
     const tr = el("tr"),
-      td = el("td", t("No matching records"), "empty-list");
+      td = el("td", t(isQueue && !data.length && !view.filters.size && !query ?
+        "No jobs in the queue." : "No matching records"), "empty-list");
     td.colSpan = header.cells.length;
     tr.append(td);
     body.append(tr);
@@ -2275,7 +2345,11 @@ function confirmAction(title, detail, limit, execute, drain = false) {
   reason.value = "";
   reason.setCustomValidity("");
   $("#actionTitle").textContent = title;
-  $("#detail").textContent = [identityLabel(connection.access), profileLabel(connection), detail].filter(Boolean).join("\n");
+  const target = [identityLabel(connection.access), profileLabel(connection)].filter(Boolean).join("\n");
+  const content = $("#detail");
+  if (detail instanceof Element) content.replaceChildren(el("div", target, "review-target"), detail);
+  else content.textContent = [target, detail].filter(Boolean).join("\n");
+  content.scrollTop = 0;
   $("#limitLabel").hidden = $("#limit").hidden = limit === undefined;
   $("#limit").required = limit !== undefined;
   $("#limit").value = Number.isInteger(limit) ? limit : "";
@@ -2283,6 +2357,11 @@ function confirmAction(title, detail, limit, execute, drain = false) {
   $("#action").showModal();
 }
 $("#close").onclick = () => $("#action").close();
+$("#action").onclose = () => {
+  if ($("#action").open) return;
+  $("#detail").replaceChildren();
+  submitAction = null;
+};
 $("#drainReason").oninput = (event) => event.target.setCustomValidity("");
 $("#actionForm").onsubmit = async (e) => {
   e.preventDefault();
@@ -2549,6 +2628,7 @@ $("#taskDialog").onclose = () => {
 let dialogGeneration = 0;
 function choose(o, record) {
   dialogGeneration++;
+  $("#bodyFields").classList.remove("guided-fields");
   delete $("#taskDialog").dataset.changed;
   $("#runOperation").disabled = false;
   $("#taskScroll").scrollTop = 0;
@@ -2575,6 +2655,7 @@ function choose(o, record) {
     params.append(el("p", t("Use account, cluster and user together to narrow the match. Add a partition if needed."), "hint"));
   for (const param of list) {
     const p = { ...param, required: param.in === "path" || param.required, schema: resolve(param.schema) };
+    if (isAccountFlag(o, p.name)) p.schema = { type: "boolean" };
     if (resource === "slurm/job/{job_id}/requeue" && ["Incomplete", "Hold", "SpecialExit"].includes(p.name))
       p.schema = { type: "boolean" };
     const label = el("label", fieldLabel(p.name) + (p.required ? " *" : ""));
@@ -2627,6 +2708,18 @@ function choose(o, record) {
   $("#bodyFields").replaceChildren();
   $("#bodyBlock").hidden = !o.op.requestBody;
   if (o.op.requestBody) {
+    if (resource === "slurm/job/submit" || resource === "slurm/job/allocate") {
+      setBody(o, resource === "slurm/job/submit" ? {script: "#!/bin/bash\n", job: {}} : {job: {}});
+      return;
+    }
+    if (resource === "slurm/reservation" && record) {
+      setBody(o, {name: record.name});
+      const name = $("#bodyFields [data-field=name] input");
+      if (name) name.readOnly = true;
+      $("#opName").textContent = t("Edit reservation") + " · " + record.name;
+      $("#runOperation").textContent = t("Save changes");
+      return;
+    }
     if (resource === "slurmdb/qos" && o.method === "POST" && qosNames && qosSchema(o).properties?.name) {
       $("#opName").textContent = record ? t("Edit QoS") + " · " + record.name : t("New QoS");
       $("#runOperation").textContent = t(record ? "Save changes" : "Create QoS");
@@ -2661,14 +2754,39 @@ function choose(o, record) {
     } else setBody(o);
   }
 }
-$("#request").addEventListener("invalid", event => {
-  for (let node = event.target.closest("details"); node; node = node.parentElement.closest("details"))
-    node.open = true;
-}, true);
+function submittedJob(result) {
+  const {job_id, step_id, job_submit_user_msg, warnings, meta, errors, ...more} = result;
+  const id = String(job_id);
+  const detail = findOp("GET", "job/{job_id}", "slurm");
+  $("#bodyBlock").hidden = true;
+  $("#params").replaceChildren();
+  $("#runOperation").hidden = true;
+  $("#opName").textContent = t("Job submitted");
+  taskFeedback(t("Job ID") + " · " + id, "success");
+  const view = $("#resultView");
+  if (Object.keys(more).length) showResult(view, more);
+  if (step_id != null && step_id !== "") view.prepend(el("p", t("Step ID") + " · " + step_id));
+  if (job_submit_user_msg) view.prepend(el("p", job_submit_user_msg));
+  for (const warning of warningMessages(warnings)) view.append(el("p", warning, "feedback"));
+  if (detail) {
+    const viewJob = actionButton("View job", () => {
+      delete $("#taskDialog").dataset.changed;
+      navigate("jobs");
+      openDetailPage(detail, id);
+    });
+    viewJob.className = "primary";
+    view.prepend(viewJob);
+    viewJob.focus();
+  }
+  $("#taskScroll").scrollTop = 0;
+}
+$("#request").addEventListener("invalid", event => revealInput(event.target), true);
 $("#request").onsubmit = (e) => {
   e.preventDefault();
   const o = selected;
-  if (!o || $("#runOperation").hidden || $(".restore-qos[open], .association-qos[aria-busy=true]")) return;
+  if (!o || $("#runOperation").disabled || $("#runOperation").hidden || $(".restore-qos[open], .association-qos[aria-busy=true]")) return;
+  clearTaskError();
+  taskFeedback("");
   let path = o.path,
     body, changes;
   const query = new URLSearchParams();
@@ -2694,10 +2812,10 @@ $("#request").onsubmit = (e) => {
     if (resolve(o.op.requestBody).required && body === undefined)
       throw Error(t("Enter a request body"));
   } catch (err) {
-    taskFeedback(err.message, "error");
+    showTaskError(err);
     return;
   }
-  if (query.size) path += "?" + query;
+  if (query.size) path += queryString(o, query);
   const generation = dialogGeneration;
   const isActive = () => generation === dialogGeneration && selected === o && $("#taskDialog").open;
   const execute = async () => {
@@ -2717,31 +2835,29 @@ $("#request").onsubmit = (e) => {
           await navigate("qos", "replace");
           return;
         }
+        if (describe(o).confirm) $("#taskDialog").dataset.changed = "yes";
+        if (resourcePath(o) === "slurm/job/submit" && result.job_id != null) {
+          submittedJob(result);
+          return;
+        }
         taskFeedback(t("Operation completed"), "success");
         showResult($("#resultView"), result, false, o);
-        if (describe(o).confirm) $("#taskDialog").dataset.changed = "yes";
+        $("#resultView").scrollIntoView({block: "nearest"});
       }
     } catch (err) {
       if (isActive()) {
-        taskFeedback(err.message, "error");
+        showTaskError(err);
       }
     } finally {
       if (isActive()) $("#runOperation").disabled = false;
     }
   };
-  if (!describe(o).confirm) execute();
-  else
-    confirmAction(
-      changes ? $("#opName").textContent : t(describe(o).title),
-      [
-        ...Array.from($("#params").querySelectorAll("[data-key]"))
-          .filter((i) => i.value)
-          .map((i) => apiField(i.dataset.key) + " = " + i.value),
-        ...(changes || summarize(body)),
-      ].join("\n"),
-      undefined,
-      execute,
-    );
+  if (!describe(o).confirm) return execute();
+  const parameters = $$("#params [data-key]").filter(i => i.value).map(i => [apiField(i.dataset.key), i.value]);
+  const detail = body && $("#bodyFields").classList.contains("guided-fields")
+    ? reviewRequest(body, parameters, key => formLabel(resourcePath(o), key))
+    : [...parameters.map(([key, value]) => key + " = " + value), ...(changes || summarize(body))].join("\n");
+  confirmAction($("#opName").textContent, detail, undefined, execute);
 };
 const recordColumns = {
   reservations: ["name", "partition", "node_list", "start_time", "end_time"],
@@ -2751,10 +2867,10 @@ const recordColumns = {
   wckeys: ["name", "user", "cluster"],
   instances: ["node_name", "cluster", "instance_id", "instance_type"],
   TRES: ["name", "type", "count"],
-  jobs: ["job_id", "name", "user", "account", "partition", "qos", "state.current", "time.elapsed"],
+  jobs: ["job_id", "name", "user", "account", "partition", "qos", "state.current", "time.elapsed", "exit_code", "time.start"],
   shares: ["name", "type", "parent", "partition", "shares", "fairshare", "usage"],
 };
-function showRecords(parent, key, rows, display, operation) {
+function showRecords(parent, key, rows, operation) {
   const table=el("table"),head=el("tr"),body=el("tbody");
   const wrap=el("div",null,"overflow");
   const queueResult = key === "jobs" && operation?.path.startsWith("/slurm/");
@@ -2774,7 +2890,9 @@ function showRecords(parent, key, rows, display, operation) {
   enhanceInput(search);
   const controls = el("div", null, "list-tools");
   controls.append(filters, options);
-  tools.append(searchBox, controls, el("div", null, "filter-chips"));
+  const count = el("span", null, "record-count");
+  count.setAttribute("role", "status");
+  tools.append(searchBox, count, controls, el("div", null, "filter-chips"));
   const valueOf=(r,k)=>fieldValue(r,k);
   const filterControls = listTools(filters,options,fields,view,valueOf,paint,()=>{
     search.value=view.search="";
@@ -2787,6 +2905,8 @@ function showRecords(parent, key, rows, display, operation) {
   table.createTHead().append(head);
   table.append(body); wrap.append(table); parent.append(tools,wrap);
   const qosList = current === "qos" && key === "qos" && parent.closest("#resourceResult");
+  const saveReservation = current === "reservations" && key === "reservations" &&
+    pageOperations(current).find(op => op.method === "POST" && resourcePath(op) === "slurm/reservation");
   const available = qosList ? pageOperations("qos") : [];
   const edit = available.find(op => op.method === "POST" && qosSchema(op).properties?.name);
   const remove = available.find(op => op.method === "DELETE" && op.path.includes("{"));
@@ -2799,14 +2919,22 @@ function showRecords(parent, key, rows, display, operation) {
     const {rows: visible, filterRows} = matchingRows(rows, view, query, valueOf, row =>
       fields.some(([k]) => String(valueOf(row, k) ?? "").toLowerCase().includes(query)));
     listHeader(head, shown, view, paint, filterControls, filterRows);
+    count.textContent = visible.length.toLocaleString(language) + t(" records");
     if(!visible.length) {
       const empty=body.insertRow().insertCell(); empty.colSpan=keys.length+1;
       empty.className = "empty-list";
-      empty.textContent=t("No matching records");
+      empty.textContent=t(rows.length || query || view.filters.size ? "No matching records" :
+        current === "history" && key === "jobs" ? "No jobs in this time range." : "No records returned");
     }
     for(const record of recordPage(visible, view, query)) {
       const tr = el("tr");
-      for (const k of keys) tr.append(el("td", jobText(record, k)));
+      for (const k of keys) {
+        const value = jobText(record, k);
+        const cell = el("td");
+        if (key === "jobs" && ["state.current", "job_state"].includes(k)) cell.append(stateBadge(value));
+        else cell.textContent = value;
+        tr.append(cell);
+      }
       const td = el("td"),
         detail = el("tr"),
         cell = el("td");
@@ -2817,10 +2945,10 @@ function showRecords(parent, key, rows, display, operation) {
       const toggle = actionButton("View", () => {
         detail.hidden = !detail.hidden;
         if (!detail.hidden && !cell.childElementCount)
-          display(cell, t("Record details"), record, 0);
+          renderRecord(cell, key, record);
       });
       const detailId = key === "jobs" && ["jobs", "history"].includes(current) ? record.job_id
-        : qosList || (key === "clusters" && current === "clusters") ? record.name : null;
+        : qosList || (key === current && ["clusters", "reservations"].includes(key)) ? record.name : null;
       const detailOp = detailId != null ? pageDetailOperation() : null;
       td.append(detailOp ? recordDetailButton(detailOp, detailId) : toggle);
       if (qosList && record.name) {
@@ -2837,6 +2965,7 @@ function showRecords(parent, key, rows, display, operation) {
           td.append(deleteButton);
         }
       } else if (parent.closest("#resourceResult")) {
+        if (saveReservation && record.name) td.append(actionButton("Edit", () => choose(saveReservation, record)));
         for (const op of pageOperations(current)) {
           const param = op.path.match(/\{([^}]+)\}/)?.[1];
           if (!param || (detailOp && isPageDetail(op))) continue;
@@ -2874,8 +3003,23 @@ function fieldLabel(key) {
     account: "Account",
     cluster: "Cluster",
     job_id: "Job ID",
+    with_assocs: "Include associations",
+    with_coords: "Include coordinators",
+    with_wckeys: "Include workload keys",
+    with_deleted: "Include deleted records",
     "state.current": "State",
     "time.elapsed": "Time used",
+    "time.start": "Start time",
+    "time.end": "End time",
+    "time.submission": "Submitted",
+    "exit_code": "Exit code",
+    "state.reason": "Reason",
+    "parent": "Parent account",
+    "shares": "Shares",
+    "usage": "Usage",
+    "effective_cpus": "Effective CPUs",
+    "alloc_memory": "Allocated memory (MiB)",
+    "cpu_load": "CPU load",
     fairshare: "Fair share",
     qos: "QoS",
     partition: "Partitions",
@@ -2901,17 +3045,18 @@ function showResult(target, result, recordDetails = false, operation) {
   function display(parent, key, value, depth, isField = true) {
     const fieldName = isField ? apiField(key) : key;
     if (depth === 0 && key === "shares" && Array.isArray(value?.shares)) {
-      showRecords(parent, key, value.shares, display, operation);
+      showRecords(parent, key, value.shares, operation);
       for (const [name, detail] of Object.entries(value)) {
         if (name !== "shares") display(parent, name, detail, 0);
       }
       return;
     }
-    if (recordDetails && depth === 0 && ["jobs", "nodes", "clusters", "qos", "accounts", "users"].includes(key) && Array.isArray(value)) {
+    if (recordDetails && depth === 0 && ["jobs", "nodes", "partitions", "reservations", "clusters", "qos", "accounts", "users"].includes(key) && Array.isArray(value)) {
       if (!value.length) parent.append(el("p", t("No records returned")));
       for (const item of value) {
-        const label = t(detailConfig().field) + " " + (key === "jobs" ? item.job_id : item.name);
-        display(parent, label, item, 0, false);
+        if (!item || typeof item !== "object") continue;
+        if (value.length > 1) parent.append(el("h2", t(detailConfig().field) + " " + (key === "jobs" ? item.job_id : item.name)));
+        renderRecord(parent, key, item);
       }
       return;
     }
@@ -2921,8 +3066,12 @@ function showResult(target, result, recordDetails = false, operation) {
       Array.isArray(value) &&
       value.every((r) => r && typeof r === "object")
     ) {
-      showRecords(parent, key, value, display, operation);
+      showRecords(parent, key, value, operation);
       return;
+    }
+    if (isSlurmNumber(value)) {
+      const number = scalar(value);
+      value = number === Infinity ? t("Unlimited") : number;
     }
     if (value === null || typeof value !== "object") {
       const row = el("div", null, "detail-field");
@@ -2963,14 +3112,20 @@ function showResult(target, result, recordDetails = false, operation) {
   }
   if (current === "instances" && target.id === "resourceResult" && !result?.instances &&
       result?.warnings?.length && !result.errors?.length) {
-    showRecords(target, "instances", [], display, operation);
+    showRecords(target, "instances", [], operation);
   }
-  for (const [k, v] of Object.entries(result || {}))
-    if (
-      !["meta", "errors", "warnings"].includes(k) ||
-      (k !== "meta" && v?.length)
-    )
-      display(target, k, v, 0);
+  for (const [k, v] of Object.entries(result || {})) {
+    if (k === "warnings" || k === "meta" || (k === "errors" && !v?.length)) continue;
+    if (k === "last_update" && (isSlurmNumber(v) || typeof v === "number")) {
+      const updated = fieldText(result, k, language);
+      if (updated !== "—") target.append(el("small", t("Last update") + " · " + updated, "hint"));
+      continue;
+    }
+    display(target, k, v, 0);
+  }
+  const empty = Boolean(target.querySelector("td.empty-list"));
+  for (const warning of warningMessages(result?.warnings, empty))
+    target.append(el("p", warning, "feedback"));
   if (!target.childElementCount) target.append(el("p", t("Operation completed")));
 }
 const suggestionSources = {
@@ -2980,6 +3135,7 @@ const suggestionSources = {
   node: ["nodes", "slurm"],
   cluster: ["clusters", "slurmdb"],
   qos: ["qos", "slurmdb"],
+  reservation: ["reservations", "slurm"],
   job_id: ["jobs", "slurm"],
 };
 const suggestionCache = new WeakMap();
@@ -2993,7 +3149,19 @@ async function suggest(input, list, key) {
     else if (typeof v === "number" || (typeof v === "string" && v && v !== "—"))
       values.add(String(v));
   };
-  const show = () => list.replaceChildren(...Array.from(values).sort().map(v => new Option(v, v)));
+  const show = () => {
+    const sorted = Array.from(values).sort();
+    let last;
+    const render = () => {
+      const prefix = input.dataset.list ? listPrefix(input.value, input.dataset.list === "hosts") : "";
+      if (prefix === last) return;
+      last = prefix;
+      if (prefix == null) list.replaceChildren();
+      else list.replaceChildren(...sorted.map(v => new Option(v, prefix + v)));
+    };
+    if (input.dataset.list) input.oninput = render;
+    render();
+  };
   if (input.id === "search") {
     for (const row of data) cells(row).forEach(add);
     show();
@@ -3054,7 +3222,8 @@ function enhanceInput(input) {
   };
   wrap.append(button);
   const field = input.dataset.jobField || input.dataset.key || input.closest("fieldset")?.dataset.field || "";
-  const key = field.replace(/_name$/, "");
+  const key = ({users: "user", accounts: "account", node_list: "node", allowed_partitions: "partition",
+    required_nodes: "node", excluded_nodes: "node"})[field] || field.replace(/_name$/, "");
   if (!input.hasAttribute("list") && input.tagName === "INPUT" &&
       (input.id === "search" || Object.hasOwn(suggestionSources, key))) {
     const list = el("datalist");

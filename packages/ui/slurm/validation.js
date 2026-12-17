@@ -32,6 +32,19 @@ export function jobRequirements(job, submit) {
   return fields;
 }
 
+function invalid(field, message, index) {
+  const error = Error((index == null ? "" : "#" + (index + 1) + " · ") + t(message));
+  error.field = field;
+  error.component = index;
+  throw error;
+}
+
+function numeric(value) {
+  if (value?.infinite) return Infinity;
+  if (value?.set === false) return undefined;
+  return typeof value === "number" ? value : value?.number;
+}
+
 function validateJobs(body, submit) {
   const components = submit ? body.jobs : body.hetjob;
   if (Boolean(body.job) === Boolean(components) || components?.length === 0)
@@ -40,7 +53,7 @@ function validateJobs(body, submit) {
   if (submit && !body.script?.trim()) delete body.script;
   const jobs = components || [body.job];
   for (const [index, job] of jobs.entries()) {
-    const prefix = components ? `#${index + 1} · ` : "";
+    const fail = (field, message) => invalid(field, message, components ? index : undefined);
     const external = job.flags?.includes("EXTERNAL_JOB");
     if (!job.script?.trim()) delete job.script;
     if (submit && index === 0 && body.script && job.script) {
@@ -48,21 +61,27 @@ function validateJobs(body, submit) {
       delete job.script;
     }
     const script = (index === 0 && body.script) || job.script;
-    if (external && script) throw Error(prefix + t("Remove the script for an external job."));
-    if (submit && !index && !external && !script) throw Error(t("Enter a batch script."));
-    if (submit && !external && job.x11?.length) throw Error(prefix + t("Batch scripts cannot use X11 forwarding."));
+    if (external && script) fail("script", "Remove the script for an external job.");
+    if (submit && !index && !external && !script) fail("script", "Enter a batch script.");
+    if (submit && !external && job.x11?.length) fail("x11", "Batch scripts cannot use X11 forwarding.");
     const required = jobRequirements(job, submit);
     if (!job.current_working_directory?.trim()) {
       if (required.includes("current_working_directory"))
-        throw Error(prefix + t("Enter a working directory accessible on the compute node."));
+        fail("current_working_directory", "Enter a working directory accessible on the compute node.");
       delete job.current_working_directory;
     }
     if (!job.environment?.some(value => value.trim())) {
-      if (required.includes("environment")) throw Error(prefix + t("Enter at least one environment variable (NAME=value)."));
+      if (required.includes("environment")) fail("environment", "Enter at least one environment variable (NAME=value).");
       delete job.environment;
     } else if (job.environment.some(value => !/^[^=\s]+=/.test(value))) {
-      throw Error(prefix + t("Use NAME=value for each environment variable."));
+      fail("environment", "Use NAME=value for each environment variable.");
     }
+    if (numeric(job.memory_per_node) != null && numeric(job.memory_per_cpu) != null)
+      fail("memory_per_cpu", "Choose memory per node or per CPU.");
+    if (numeric(job.time_minimum) > numeric(job.time_limit))
+      fail("time_minimum", "Minimum run time cannot exceed the time limit.");
+    if (numeric(job.minimum_nodes) > numeric(job.maximum_nodes))
+      fail("maximum_nodes", "The maximum node count must be at least the minimum.");
   }
 }
 
@@ -76,19 +95,19 @@ function validateReservation(item, names) {
   if (Object.keys(item).length === 1) throw Error(t("No changes to save"));
   // A missing list (loading or inaccessible) cannot distinguish creates from updates.
   if (!names || names.has(item.name.toLowerCase())) return;
-  const start = item.start_time?.number;
-  const end = item.end_time?.number;
-  const minutes = item.duration?.number;
-  if (start == null || (!item.end_time && !item.duration))
-    throw Error(t("Enter a start time and either an end time or a duration."));
-  if (end < start || (end != null && minutes != null && start + minutes * 60 !== end))
-    throw Error(t("Check the end time against the start time and duration in minutes."));
-  if (!item.partition?.trim() && !item.node_count?.number && !item.core_count?.number &&
+  const start = numeric(item.start_time);
+  const end = numeric(item.end_time);
+  const minutes = numeric(item.duration);
+  if (start == null || (end == null && minutes == null))
+    invalid(start == null ? "start_time" : "duration", "Enter a start time and either an end time or a duration.");
+  if (end <= start || minutes === 0 || (end != null && minutes != null && start + minutes * 60 !== end))
+    invalid(minutes === 0 ? "duration" : "end_time", "Check the end time against the start time and duration in minutes.");
+  if (!item.partition?.trim() && !numeric(item.node_count) && !numeric(item.core_count) &&
       !item.node_list?.length && !item.tres?.length && !item.licenses?.length && !item.burst_buffer?.trim())
-    throw Error(t("Specify a partition, nodes, cores, TRES, licenses or a burst buffer."));
+    invalid("partition", "Specify a partition, nodes, cores, TRES, licenses or a burst buffer.");
   if (!item.users?.length && !item.groups?.length && !item.accounts?.length && !item.qos?.length && !item.allowed_partitions?.length)
-    throw Error(t("Specify who can use this reservation."));
-  if (item.users?.length && item.groups?.length) throw Error(t("Choose either users or groups."));
+    invalid("users", "Specify who can use this reservation.");
+  if (item.users?.length && item.groups?.length) invalid("groups", "Choose either users or groups.");
   if (item.flags?.includes("FORCE_START") &&
       !item.flags.some(flag => ["HOURLY", "DAILY", "WEEKLY", "WEEKDAY", "WEEKEND", "REOCCURRING"].includes(flag)))
     throw Error(t("FORCE_START requires a recurring reservation."));
@@ -118,11 +137,13 @@ export function validateRequest(op, query, body, reservationNames) {
   }
   if (resource === "slurm/reservation") validateReservation(body, reservationNames);
   if (resource === "slurm/reservations") {
-    for (const item of body.reservations) {
+    for (const [index, item] of body.reservations.entries()) {
       try {
         validateReservation(item, reservationNames);
       } catch (error) {
-        throw Error(item.name + " · " + error.message);
+        error.message = item.name + " · " + error.message;
+        error.component = index;
+        throw error;
       }
     }
   }

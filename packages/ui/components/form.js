@@ -1,5 +1,35 @@
-import { apiField } from "../i18n/index.js";
+import { apiField, t } from "../i18n/index.js";
 import { jobFilters, jobRequirements, requiredInputs } from "../slurm/validation.js";
+import { listEntries, localTimeLabel, numberField } from "./field-controls.js";
+import { batchOptions } from "../slurm/batch-script.js";
+
+const inputLabels = {
+  job: "Job", jobs: "Job components", hetjob: "Job components", array: "Array indices",
+  standard_output: "Standard output", standard_error: "Standard error",
+  script: "Job script", current_working_directory: "Working directory", environment: "Environment variables",
+  account: "Account", partition: "Partition", qos: "QoS", time_limit: "Time limit", tasks: "Tasks",
+  time_minimum: "Minimum run time", minimum_nodes: "Minimum nodes", maximum_nodes: "Maximum nodes",
+  standard_input: "Standard input", dependency: "Dependency", priority: "Priority", comment: "Comment",
+  cpus_per_task: "CPUs per task", nodes: "Node count or range", memory_per_cpu: "Memory per CPU",
+  memory_per_node: "Memory per node", required_nodes: "Required nodes", excluded_nodes: "Excluded nodes",
+  begin_time: "Earliest start", deadline: "Deadline", end_time: "End time", start_time: "Start time",
+  duration: "Duration", node_count: "Nodes", node_list: "Node list", core_count: "Cores",
+  users: "Allowed users", groups: "Allowed groups", accounts: "Allowed accounts", flags: "Flags",
+  licenses: "Licenses", tres: "Trackable resources", burst_buffer: "Burst buffer",
+  allowed_partitions: "Allowed partitions", reservations: "Reservations", reservation: "Reservation",
+};
+const jobFields = ["name", "partition", "account", "qos", "reservation", "time_limit",
+  "tasks", "cpus_per_task", "nodes", "memory_per_node", "memory_per_cpu"];
+const stringLists = ["node_list", "required_nodes", "excluded_nodes", "accounts", "users", "groups", "allowed_partitions", "licenses"];
+
+export function formLabel(resource, key, translate = t) {
+  const reservation = ["slurm/reservation", "slurm/reservations"].includes(resource);
+  if (reservation || ["slurm/job/submit", "slurm/job/allocate"].includes(resource)) {
+    if (key === "name") return translate(reservation ? "Reservation name" : "Job name");
+    if (Object.hasOwn(inputLabels, key)) return translate(inputLabels[key]);
+  }
+  return apiField(key);
+}
 
 // Show common fields immediately while keeping optional values out of partial updates.
 export function bodyEditor(root, schema, resolve, translate, initial, resource = "", loadQos) {
@@ -7,6 +37,7 @@ export function bodyEditor(root, schema, resolve, translate, initial, resource =
   const submission = resource === "slurm/job/submit";
   const sharedScript = submission && resolve(schema).properties?.script;
   const jobRequest = submission || resource === "slurm/job/allocate";
+  root.classList.toggle("guided-fields", jobRequest || reservation);
   // Some Slurm versions describe these inputs without listing them in required.
   const primaryFields = {
     "slurm/job/submit": ["script", "job", "jobs"],
@@ -75,33 +106,142 @@ export function bodyEditor(root, schema, resolve, translate, initial, resource =
   ];
   const ancestors = new WeakMap();
   const reservationKeys = [
-    "reservation", "reservations", "name", "start_time", "duration", "end_time",
-    "partition", "node_count", "node_list", "core_count", "users", "accounts", "groups",
+    "reservation", "reservations", "name", "start_time", "end_time", "duration",
+    "partition", "node_count", "core_count", "node_list", "users", "accounts", "groups",
     "licenses", "tres", "flags", "burst_buffer", "qos", "allowed_partitions",
   ];
-  function reservationNumber(row, key, property, required) {
-    const input = element("input");
-    input.type = "number";
-    input.step = "1";
-    input.min = "0";
-    input.required = required;
-    input.setAttribute("aria-label", apiField(key));
-    if (key === "duration") input.placeholder = translate("Minutes");
-    if (key === "start_time" || key === "end_time") input.placeholder = translate("Unix timestamp");
-    row.append(input);
-    const unlimited = element("input");
-    if (property.properties.infinite) {
-      const label = element("label");
-      unlimited.type = "checkbox";
-      unlimited.onchange = () => { input.disabled = unlimited.checked; };
-      label.append(unlimited, document.createTextNode(translate("Unlimited")));
-      row.append(label);
+  const inputLabel = key => formLabel(resource, key, translate);
+  function listField(row, key, label, required) {
+    const environment = key === "environment";
+    const hosts = ["node_list", "required_nodes", "excluded_nodes"].includes(key);
+    const input = element(environment ? "textarea" : "input");
+    input.setAttribute("aria-label", label);
+    input.placeholder = hosts ? "node[01-04,08],gpu01" : translate("Separate with commas");
+    if (environment) {
+      input.placeholder = "PATH=/usr/local/bin:/usr/bin:/bin";
+      input.spellcheck = false;
+      input.rows = 2;
     }
+    input.required = required;
+    row.append(input);
+    if (environment) {
+      const hints = element("div");
+      hints.className = "environment-help";
+      const example = button("Insert example PATH", () => {
+        if (input.value.trim()) return;
+        input.value = input.placeholder;
+        input.dispatchEvent(new Event("input", {bubbles: true}));
+        input.focus();
+      });
+      input.addEventListener("input", () => { example.hidden = Boolean(input.value.trim()); });
+      hints.append(element("small", translate("One NAME=value per line.")), example);
+      row.append(hints);
+    } else input.dataset.list = hosts ? "hosts" : "csv";
     return () => {
-      if (unlimited.checked) return {infinite: true};
-      if (!input.value) return undefined;
-      return {set: true, number: input.valueAsNumber};
+      const items = environment ? input.value.split(/\r?\n/).filter(line => line.trim()) : listEntries(input.value, hosts);
+      return items.length ? items : undefined;
     };
+  }
+  function advancedSearch(details, fields) {
+    const search = element("input");
+    search.type = "search";
+    search.placeholder = translate("Search fields");
+    search.setAttribute("aria-label", search.placeholder);
+    const empty = element("p", translate("No matching fields"));
+    empty.hidden = true;
+    fields.before(search);
+    details.append(empty);
+    search.oninput = () => {
+      const normalize = text => text.toLowerCase().replace(/[ _-]/g, "");
+      const query = normalize(search.value.trim());
+      for (const row of fields.children) {
+        row.hidden = !normalize(row.dataset.field + " " + row.title + " " + row.textContent).includes(query);
+      }
+      empty.hidden = !!fields.querySelector(":scope > :not([hidden])");
+    };
+  }
+  function jobMode(rows, props, entries, multi) {
+    const select = element("select");
+    const label = element("label", translate("Job type"));
+    select.add(new Option(translate("Single job"), "job"));
+    select.add(new Option(translate("Heterogeneous job"), multi));
+    label.className = "job-mode";
+    label.append(select);
+    rows.before(label);
+    const groups = new Map();
+    function switchMode() {
+      const key = select.value;
+      if (!groups.has(key)) {
+        const row = element("fieldset");
+        row.dataset.field = key;
+        row.className = "wide-field job-component";
+        rows.append(row);
+        const read = field(row, props[key], initial?.[key] ?? (key === "job" ? {} : [{}]), false, true, 1);
+        groups.set(key, row);
+        entries.set(key, () => key === select.value ? read() : undefined);
+      }
+      for (const [name, group] of groups) group.disabled = group.hidden = name !== key;
+    }
+    if (initial?.[multi]) select.value = multi;
+    select.onchange = switchMode;
+    switchMode();
+  }
+  function scriptOptions() {
+    const script = root.querySelector('[data-field="script"] textarea');
+    const single = root.querySelector('[data-field="job"]');
+    if (!script || !single) return;
+    script.spellcheck = false;
+    const actions = element("div");
+    actions.className = "script-options";
+    script.closest("fieldset").append(actions);
+    const legend = script.closest("fieldset").querySelector("legend");
+    let previousScript, parsed;
+    function refresh() {
+      const first = single.hidden ? root.querySelector(".job-component:not([hidden]) > div > fieldset") : single;
+      const external = first?.querySelector('[data-field="flags"] option[value="EXTERNAL_JOB"]:checked');
+      script.required = !external;
+      legend.textContent = inputLabel("script") + (script.required ? " *" : "");
+      actions.replaceChildren();
+      if (script.value !== previousScript) {
+        previousScript = script.value;
+        parsed = batchOptions(previousScript);
+      }
+      const {options} = parsed;
+      const skipped = [...parsed.skipped];
+      if (!options.size && !skipped.length) return;
+      if (single.hidden) {
+        actions.append(element("small", translate("Set #SBATCH options on each job component.")));
+        return;
+      }
+      const fill = [];
+      for (const [key, {flag, value}] of options) {
+        const field = single.querySelector('[data-field="' + key + '"]');
+        const input = field?.querySelector("input");
+        const unit = field?.querySelector(".value-control select");
+        const otherMemory = key === "memory_per_cpu" ? "memory_per_node" : "memory_per_cpu";
+        const conflict = key.startsWith("memory_per_") && single.querySelector('[data-field="' + otherMemory + '"] input')?.value;
+        if (!input || input.disabled || conflict || (unit && unit.selectedIndex !== 0)) skipped.push(flag);
+        else if (!input.value) fill.push({input, flag, value});
+        else if (input.value !== value) skipped.push(flag);
+      }
+      if (fill.length) {
+        const apply = button("Fill empty fields", () => {
+          for (const {input, value} of fill) {
+            input.value = value;
+            input.dispatchEvent(new Event("input", {bubbles: true}));
+          }
+        });
+        actions.append(apply, element("small", fill.map(item => item.flag).join(", ")));
+      }
+      if (skipped.length) actions.append(element("small", translate("Review manually") + " · " + skipped.join(", ")));
+    }
+    const formFields = script.closest(".schema-fields");
+    formFields.addEventListener("input", refresh);
+    formFields.addEventListener("click", event => {
+      if (event.target.closest("button")) refresh();
+    });
+    root.querySelector(".job-mode select")?.addEventListener("change", refresh);
+    refresh();
   }
   function field(parent, definition, value, optional = false, requiredList = false, minimumItems = 0) {
     const s = resolve(definition);
@@ -215,13 +355,13 @@ export function bodyEditor(root, schema, resolve, translate, initial, resource =
       function add(key, v, preview, destination) {
         const property = resolve(props[key]);
         const required = requiredFields.has(key);
-        const label = apiField(key);
+        const label = inputLabel(key);
         const title = required ? label + " *" : label;
         const scalar = ["string", "integer", "number", "boolean"].includes(property.type);
         const row = element("fieldset");
         row.dataset.field = key;
         const workingDirectory = jobRequest && key === "current_working_directory";
-        if (!scalar || key === "script" || workingDirectory) row.className = "wide-field";
+        if (!scalar || key === "script" || workingDirectory || (reservation && key === "name")) row.className = "wide-field";
         destination.append(row);
         if ((container === "associations" || parent === root) && key === "qos" && loadQos && property.items &&
             (v == null || (Array.isArray(v) && v.every(item => typeof item === "string")))) {
@@ -231,18 +371,34 @@ export function bodyEditor(root, schema, resolve, translate, initial, resource =
         }
         const description = props[key].description || property.description;
         if (label !== key || description) row.title = [label !== key && key, description].filter(Boolean).join(" · ");
-        if (reservation && reservationKeys.includes(key) && v === undefined &&
-            property.properties?.set && property.properties.number) {
-          row.classList.remove("wide-field");
+        const wrapped = property.properties?.set && property.properties.number &&
+          Object.keys(property.properties).every(name => ["set", "infinite", "number"].includes(name));
+        let kind;
+        if (jobRequest || reservation) {
+          if (["start_time", "end_time", "begin_time", "deadline"].includes(key)) kind = "date";
+          if (["duration", "time_limit", "time_minimum"].includes(key)) kind = "duration";
+          if (["memory_per_node", "memory_per_cpu"].includes(key)) kind = "memory";
+          if (["node_count", "core_count"].includes(key)) kind = "count";
+        }
+        if (v === undefined && (wrapped || (kind && property.type === "integer"))) {
+          row.classList.toggle("wide-field", kind === "date");
           row.append(element("legend", title));
-          entries.set(key, reservationNumber(row, key, property, required));
+          entries.set(key, numberField(row, key, property, label, required, kind, props[key].$ref));
+          return;
+        }
+        if ((reservation || jobRequest) && v === undefined && property.items &&
+            resolve(property.items).type === "string" && !resolve(property.items).enum &&
+            (stringLists.includes(key) || key === "environment")) {
+          row.classList.toggle("wide-field", key === "environment" || key === "node_list");
+          row.append(element("legend", title));
+          entries.set(key, listField(row, key, label, required));
           return;
         }
         if (preview && !scalar) {
           const content = element("div");
           let read, edited = false;
-          const markEdited = () => {
-            if (edited) return;
+          const markEdited = event => {
+            if (edited || event.target.type === "search" || event.target.closest(".clear-field")?.querySelector("input[type=search]")) return;
             edited = true;
             content.dataset.optional = "edited";
             for (const control of content.querySelectorAll("[data-required]")) {
@@ -253,7 +409,7 @@ export function bodyEditor(root, schema, resolve, translate, initial, resource =
           content.addEventListener("input", markEdited);
           content.addEventListener("change", markEdited);
           content.addEventListener("click", e => {
-            if (e.target.closest("button")) markEdited();
+            if (e.target.closest("button")) markEdited(e);
           });
           let ancestor = parent;
           while (ancestor && ancestors.get(ancestor) !== property) ancestor = ancestor.parentElement;
@@ -276,7 +432,7 @@ export function bodyEditor(root, schema, resolve, translate, initial, resource =
           return;
         }
         const legend = element("legend", title);
-        if (!preview && !required) {
+        if (!preview && !required && !(submission && key === "script")) {
           legend.append(button("Remove", () => {
             row.remove();
             add(key, undefined, true, destination);
@@ -294,14 +450,30 @@ export function bodyEditor(root, schema, resolve, translate, initial, resource =
           const input = row.querySelector("input");
           input.placeholder = translate("Path on the compute node");
         }
+        if (jobRequest && key === "nodes" && property.type === "string")
+          row.querySelector("input").placeholder = translate("e.g. 1 or 2-4");
+        if (submission && key === "array" && property.type === "string")
+          row.querySelector("input").placeholder = "0-99%10";
+        if (jobRequest && ["tasks", "cpus_per_task"].includes(key) && property.type === "integer")
+          row.querySelector("input").min = "1";
       }
       parent.append(rows);
       // Slurm applies the top-level script to the first component, including after reordering.
       const useSharedScript = sharedScript && (container === "job" || container === "jobs");
       const keys = Object.keys(props).filter(k => !(useSharedScript && k === "script") && !resolve(props[k]).readOnly);
+      const multi = submission ? "jobs" : "hetjob";
+      const switchJob = jobRequest && parent === root && keys.includes("job") && keys.includes(multi);
       const active = new Set([...requiredFields, ...Object.keys(value || {})]);
+      if (switchJob) {
+        active.delete("job");
+        active.delete(multi);
+      }
       for (const k of active) if (keys.includes(k)) add(k, value?.[k], false, rows);
+      if (switchJob) jobMode(rows, props, entries, multi);
       let primary = parent === root ? primaryFields[resource] || [] : [];
+      const component = jobRequest && ["job", "jobs", "hetjob"].includes(container);
+      if (component) primary = [...(!sharedScript && submission ? ["script"] : []), ...jobFields,
+        ...(submission ? ["array", "standard_output", "standard_error"] : [])];
       if (reservation && (parent === root || container === "reservations")) primary = reservationKeys;
       if (resource === "slurmdb/users_association" && container === "association_condition")
         primary = ["accounts", "wckeys", "clusters", "partitions"];
@@ -309,25 +481,36 @@ export function bodyEditor(root, schema, resolve, translate, initial, resource =
       if (container === "qos" && ["slurmdb/qos", "slurmdb/config"].includes(resource)) primary = ["name", "id"];
       if (resource === "slurmdb/config" && parent === root)
         primary = ["accounts", "associations", "clusters", "qos", "tres", "users", "wckeys"];
+      if (reservation && primary === reservationKeys && keys.includes("start_time")) rows.classList.add("reservation-fields");
       for (const key of primary) {
-        if (keys.includes(key) && !entries.has(key)) add(key, undefined, true, rows);
+        if (switchJob && [multi, "job"].includes(key)) continue;
+        if (!keys.includes(key) || entries.has(key)) continue;
+        if (rows.classList.contains("reservation-fields")) {
+          const section = {start_time: "Time window", partition: "Resources", users: "Access"};
+          if (section[key]) rows.append(element("h3", translate(section[key])));
+        }
+        if (component && key === "tasks") rows.append(element("h3", translate("Resources")));
+        if (component && key === "array") rows.append(element("h3", translate("Job array and output")));
+        add(key, undefined, true, rows);
       }
       const optionalScalars = keys.filter(k => !entries.has(k) &&
         ["string", "integer", "number", "boolean"].includes(resolve(props[k]).type));
       const common = commonKeys.filter(k => optionalScalars.includes(k));
       const visible = keys.length <= 6 ? optionalScalars :
         common.length ? common.slice(0, 6) : optionalScalars.slice(0, 3);
-      if (!reservation || !entries.size)
+      if (!component && (!reservation || !entries.size))
         for (const key of visible) add(key, undefined, true, rows);
-      const remaining = keys.filter(k => !entries.has(k));
+      const remaining = keys.filter(k => !entries.has(k) && !(switchJob && [multi, "job"].includes(k)));
       if (remaining.length) {
         if (parent.closest(".field-picker")) {
           for (const k of remaining) add(k, undefined, true, rows);
         } else {
           parent.append(advanced);
           advanced.ontoggle = () => {
-            if (advanced.open && !extra.childElementCount)
+            if (advanced.open && !extra.childElementCount) {
               for (const k of remaining) add(k, undefined, true, extra);
+              if (remaining.length > 8) advancedSearch(advanced, extra);
+            }
           };
         }
       }
@@ -344,8 +527,8 @@ export function bodyEditor(root, schema, resolve, translate, initial, resource =
             const row = rows.querySelector(`:scope > [data-field="${key}"]`);
             if (!row) continue;
             const needed = required.includes(key) || Boolean(s.required?.includes(key));
-            row.querySelector("legend").textContent = apiField(key) + (needed ? " *" : "");
-            for (const input of row.querySelectorAll("input")) input.required = needed;
+            row.querySelector("legend").textContent = inputLabel(key) + (needed ? " *" : "");
+            for (const input of row.querySelectorAll("input, textarea")) input.required = needed;
           }
         };
         for (const event of ["input", "change", "click"]) parent.addEventListener(event, updateRequirements);
@@ -380,7 +563,7 @@ export function bodyEditor(root, schema, resolve, translate, initial, resource =
       }
       parent.append(
         rows,
-        button("Add item", () => add(undefined)),
+        button(jobRequest && ["jobs", "hetjob"].includes(parent.dataset.field) ? "Add component" : "Add item", () => add(undefined)),
       );
       (value || []).forEach(add);
       if (!readers.size && (requiredList || minimum) && !parent.hasAttribute("data-optional")) add(undefined);
@@ -414,14 +597,14 @@ export function bodyEditor(root, schema, resolve, translate, initial, resource =
     if (value !== undefined) control.value = String(value);
     control.setAttribute(
       "aria-label",
-      apiField(parent.dataset.field || s.type || "JSON"),
+      inputLabel(parent.dataset.field || s.type || "JSON"),
     );
     parent.append(control);
     let touched = false;
     control.addEventListener("input", () => { touched = true; });
     return () => {
       if (optional && control.value === "" &&
-          (!touched || s.type !== "string" || enumValues)) return undefined;
+          (jobRequest || !touched || s.type !== "string" || enumValues)) return undefined;
       if (enumValues) return enumValues.find(v => String(v) === control.value);
       if (s.type === "boolean") return control.value === "true";
       if (["number", "integer"].includes(s.type)) {
@@ -447,15 +630,12 @@ export function bodyEditor(root, schema, resolve, translate, initial, resource =
     hint.className = "hint";
     root.append(hint);
   }
-  if (submission) {
-    const hint = element("p", translate("For a standard batch job, enter a working directory on the compute node and at least one environment variable (NAME=value)."));
-    hint.className = "hint";
-    root.append(hint);
-  }
   if (reservation) {
-    const hint = element("p", translate("For a new reservation, specify the time window, resources and who can use them. For an update, enter the name and only the fields to change."));
+    const hint = element("p", translate("For a new reservation, specify the time window, resources and who can use them. For an update, enter the name and only the fields to change.") + " " + localTimeLabel());
     hint.className = "hint";
     root.append(hint);
   }
-  return field(root, schema, initial);
+  const read = field(root, schema, initial);
+  if (sharedScript) scriptOptions();
+  return read;
 }

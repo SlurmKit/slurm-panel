@@ -295,7 +295,7 @@
           </div>
           <div id="profileGroups"></div>
         </div>
-        <form id="login">
+        <form id="login" autocomplete="off">
           <div class="credentials">
           <div class="connection-heading" id="editorHeading" hidden>
             <h2 id="editorTitle"></h2>
@@ -325,7 +325,8 @@
             </div>
             <div class="credential-input">
               <svg class="icon" aria-hidden="true"><use href="#i-key"></use></svg>
-              <input id="token" required type="password" autocomplete="off" placeholder="Slurm JWT" aria-describedby="rememberHint" />
+              <input id="token" required type="text" autocomplete="off" autocapitalize="none"
+                autocorrect="off" spellcheck="false" placeholder="Slurm JWT" aria-describedby="rememberHint" />
             </div>
             <p id="loginFeedback" class="feedback" role="alert"></p>
             <p id="rememberHint" class="hint" data-text="Refresh restores this connection. Only remember tokens on your own device.">Refresh restores this connection. Only remember tokens on your own device.</p>
@@ -337,11 +338,12 @@
           <p id="probeStatus" class="hint" role="status" hidden></p>
           </div>
           <div class="connection-options">
-          <details class="command-block">
+          <details class="command-block" open>
             <summary>
               <svg class="icon" aria-hidden="true"><use href="#i-api"></use></svg>
               <span data-text="Generate an access token">Generate an access token</span>
             </summary>
+            <p class="hint" id="commandHint" data-text="Run this command on the cluster, then paste the JWT above.">Run this command on the cluster, then paste the JWT above.</p>
             <div class="command-heading">
               <label for="token-lifespan" data-text="Token lifetime">Token lifetime</label>
               <select id="token-lifespan" aria-label="Token lifetime" data-aria-label="Token lifetime">
@@ -355,23 +357,25 @@
                 id="copy-command"
                 type="button"
                 aria-live="polite"
-                aria-describedby="token-command"
+                aria-describedby="commandHint token-command"
               >
                 <span data-text="Copy command">Copy command</span>
               </button>
             </div>
           </details>
-          <details id="advancedConnection">
+          <details id="advancedConnection" open>
             <summary>
               <svg class="icon" aria-hidden="true"><use href="#i-sliders"></use></svg>
               <span data-text="Advanced options">Advanced options</span>
               <span class="version-row"><span data-text="API version">API version</span><span id="versionMode"></span></span>
             </summary>
+            <p class="hint" id="versionHint" data-text="Leave this blank to use the latest supported version for each operation.">Leave this blank to use the latest supported version for each operation.</p>
             <label for="connectVersion" data-text="Pin API version"
               >Pin API version</label
             >
             <input
               id="connectVersion"
+              aria-describedby="versionHint"
               list="versions"
               data-placeholder="Auto-detect"
               placeholder="Auto-detect"
@@ -475,7 +479,7 @@
     <dialog id="action">
       <form id="actionForm">
         <h2 id="actionTitle"></h2>
-        <p id="detail"></p>
+        <div id="detail"></div>
         <label for="drainReason" id="drainLabel" data-text="Drain reason" hidden>Drain reason</label>
         <input id="drainReason" type="text" hidden />
         <label id="limitLabel" for="limit"

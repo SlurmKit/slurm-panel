@@ -14,9 +14,11 @@ Enable **Deep translation** to display Slurm API field names in the interface la
 
 ## Connections and credentials
 
-Enter a full Slurm REST URL, including any gateway path prefix. The connection form can copy a command to create a Slurm JWT. The default token lifetime is 24 hours. Selecting **Long-term (no expiry)** copies `scontrol token lifespan=infinite`.
+Enter a full Slurm REST URL, including any gateway path prefix. **Generate an access token** and **Advanced options** start expanded. You can collapse either section. If your cluster allows users to issue tokens, copy the command, run it on the cluster and paste the JWT into **Access token**. The default lifetime is 24 hours. Selecting **Long-term (no expiry)** changes the command to `scontrol token lifespan=infinite`.
 
 The panel checks the JWT format and time claims, then uses read-only cluster operations to verify access. If the endpoint only exposes anonymously readable operations, the panel reports that it could not verify the token.
+
+The token field accepts a JWT or the complete `SLURM_JWT=...` assignment. It displays a mask and avoids the browser's password sign-in flow. **Remember token** controls whether Slurm Panel saves the token on this device. This setting does not change entries already saved by your browser.
 
 The connection test shows the username and role when available. The panel checks access again on each login. Standard users can submit jobs and see edit and cancel actions on their own job rows. The panel hides administrative controls and unavailable accounting queries. Slurm authorizes each request.
 
@@ -34,14 +36,28 @@ Opening the home page automatically signs in with the last account used, or the 
 
 ## API versions
 
-The panel discovers supported versions through `/openapi/v3`. Select **Test connection** to check the versions and token expiry before connecting. In automatic mode, resource pages use the newest available version for each operation. To pin a version, open **Advanced options** and enter a value such as `v0.0.44` or `0.0.44`. The panel lists the advertised versions if the requested version is unavailable.
+The panel discovers supported versions through `/openapi/v3`. Select **Test connection** to check the versions and token expiry before connecting. In automatic mode, resource pages use the newest available version for each operation. To pin a version, enter a value such as `v0.0.44` or `0.0.44` under **Advanced options**. The panel lists the advertised versions if the requested version is unavailable.
 
 Navigation and form fields reflect the operations and schemas exposed by the controller and accounting services. The MaxJobs shortcut appears when the API advertises a writable field for that limit.
 
+## Submit a batch job
+
+1. Open **Job queue → Submit job**. Choose a single job or a heterogeneous job. Switching modes keeps the current drafts separate until you close the form.
+2. Paste your script. For a single job, **Fill empty fields** imports recognized [`#SBATCH` directives](https://slurm.schedmd.com/sbatch.html) before the first command, including partition, account, time, memory, array indices and output paths. Use one option per line. Review unsupported or conflicting options manually. The panel keeps the script intact and never evaluates shell expressions. For a heterogeneous job, enter the options for each component.
+3. For a standard submission, enter a working directory accessible on the compute node and one environment variable per line in `NAME=value` format. Check the example `PATH` against your cluster before using it. Choose memory per node or per CPU. Times and sizes must convert to whole minutes and MiB.
+4. Review the cluster, identity and settings. Expand **Request body** to inspect the JSON. The confirmation includes scripts and environment values, so check for secrets before sharing it. After a successful submission, **View job** opens the job ID returned by Slurm when job lookup is available.
+
+## Inspect jobs and resources
+
+- Open **Job details** for a pending job to see its [Slurm reason code](https://slurm.schedmd.com/job_reason_codes.html) and an explanation when available. Compare requested and allocated resources side by side.
+- **Job history** starts with the cluster's default time range. If supported, select **Last hour**, **Last 24 hours**, **Last 7 days** or **Custom range**. The panel queries the accounting service for that period and remembers the choice for this connection. Relative ranges move with each refresh. Custom ranges stay fixed. A job record can include steps, run times and exit codes.
+- Filter **Compute nodes** to recalculate CPU and memory totals for the matching nodes. CPU allocation uses effective CPUs when every matching node reports the value. Otherwise the label shows total CPUs. Node details distinguish scheduler allocations from OS free memory.
+- Expand **All fields** to search a record by API key, displayed name or value. Use **Show empty fields** to include unset values or **JSON** to inspect the original record.
+
 ## Resource operations
 
-- In **Job queue**, select **Submit job** and enter a batch script. For each job component, set `current_working_directory` to a directory accessible on the compute node and supply at least one `environment` entry in `NAME=value` format. For an existing job, the editor loads the supported values and sends only the changes.
-- In **Compute nodes**, select **Drain** and provide a reason. The interface offers the resume action when the node supports it.
+- In **Reservations**, enter a name, the start time, an end time or duration, resources and access rules. Use the displayed local time zone or switch to Unix seconds. Commas within a host range such as `node[01-03,05]` stay together. **Edit** on an existing reservation locks its name and sends only the fields you supply.
+- When editing an existing job, the editor loads supported values and sends only the changes. In **Compute nodes**, select **Drain** and provide a reason. The interface offers the resume action when the node supports it.
 - In **Accounts**, browse the account tree by cluster and parent account, then use an association row to edit its limits. If the association API is unavailable, the panel shows the account list.
 - Before a write operation, review the target cluster and proposed changes in the confirmation dialog. The operation dialog also shows the result or error returned by the cluster.
 - Use **Hostlist tools** to expand node ranges or compress node names into a range expression.
@@ -71,6 +87,7 @@ Some Slurm REST parsers discard signs or return an empty list for an exclusion. 
 
 ## Compatibility testing
 
+- Slurm 26.05.6 checks covered details and history queries on `v0.0.42` through `v0.0.45` with administrator and standard-user connections. The browser tests intercepted submissions and reservation changes before they reached the cluster.
 - Read-only checks against a Slurm 26.05.4 service covered login, job, node, partition, and association queries, and controller ping. That service exposed 264 versioned operations across four API versions, including 74 operations in `v0.0.45`.
 - A mock service verified request methods, routes, and parameters for those 264 operations. It also covered account lifecycle operations, job cancellation, association limit updates with readback, and request bodies. Browser checks covered automatic discovery, version pinning, unknown versions, and cross-origin iframe presets.
 - The Slurm 22.05.10 [controller schema](https://github.com/SchedMD/slurm/blob/slurm-22-05-10-1/src/plugins/openapi/v0.0.38/openapi.json) and [accounting schema](https://github.com/SchedMD/slurm/blob/slurm-22-05-10-1/src/plugins/openapi/dbv0.0.38/openapi.json) were used to check `v0.0.38` route construction, gateway prefixes, navigation with one available service, and partition fields against a mock service.

@@ -46,6 +46,7 @@ export function createTableView(defaults, storageKey) {
     if (saved.direction === -1) view.direction = -1;
     if ([25, 50, 100].includes(saved.pageSize)) view.pageSize = saved.pageSize;
     if (typeof saved.search === "string") view.search = saved.search;
+    if (storageKey.endsWith(".history/jobs")) view.historyRange = saved.historyRange;
     if (migrate) saveTableView(view);
   } catch {
     // Keep the in-memory view usable when storage is disabled or malformed.
@@ -63,6 +64,7 @@ export function saveTableView(view) {
       sort: view.sort,
       direction: view.direction,
       pageSize: view.pageSize,
+      historyRange: view.historyRange,
       search: view.search,
     }));
   } catch {

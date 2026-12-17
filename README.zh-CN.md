@@ -6,16 +6,16 @@ Slurm Panel 是面向 [Slurm Workload Manager](https://slurm.schedmd.com/) 的�
 
 [核心特性](#核心特性) · [操作演示](#操作演示) · [快速开始](#快速开始) · [文档](#文档) · [English](README.md)
 
-## 下载 · v0.2.7
+## 下载 · v0.3.0
 
 | 平台 | 安装包与镜像 |
 | --- | --- |
-| Windows | [x64 (.exe)](https://github.com/SlurmKit/slurm-panel/releases/download/v0.2.7/slurm-panel-desktop-v0.2.7-windows-amd64.exe) |
-| macOS | [Apple Silicon (.zip)](https://github.com/SlurmKit/slurm-panel/releases/download/v0.2.7/slurm-panel-desktop-v0.2.7-macos-arm64.zip) · [Intel (.zip)](https://github.com/SlurmKit/slurm-panel/releases/download/v0.2.7/slurm-panel-desktop-v0.2.7-macos-amd64.zip) |
-| Linux | [amd64 (.deb)](https://github.com/SlurmKit/slurm-panel/releases/download/v0.2.7/slurm-panel-desktop-v0.2.7-linux-amd64.deb) · [arm64 (.deb)](https://github.com/SlurmKit/slurm-panel/releases/download/v0.2.7/slurm-panel-desktop-v0.2.7-linux-arm64.deb) |
-| Docker (Linux amd64) | `docker pull ghcr.io/slurmkit/slurm-panel:0.2.7` |
+| Windows | [x64 (.exe)](https://github.com/SlurmKit/slurm-panel/releases/download/v0.3.0/slurm-panel-desktop-v0.3.0-windows-amd64.exe) |
+| macOS | [Apple Silicon (.zip)](https://github.com/SlurmKit/slurm-panel/releases/download/v0.3.0/slurm-panel-desktop-v0.3.0-macos-arm64.zip) · [Intel (.zip)](https://github.com/SlurmKit/slurm-panel/releases/download/v0.3.0/slurm-panel-desktop-v0.3.0-macos-amd64.zip) |
+| Linux | [amd64 (.deb)](https://github.com/SlurmKit/slurm-panel/releases/download/v0.3.0/slurm-panel-desktop-v0.3.0-linux-amd64.deb) · [arm64 (.deb)](https://github.com/SlurmKit/slurm-panel/releases/download/v0.3.0/slurm-panel-desktop-v0.3.0-linux-arm64.deb) |
+| Docker (Linux amd64) | `docker pull ghcr.io/slurmkit/slurm-panel:0.3.0` |
 
-[发布说明与 SHA-256 校验文件](https://github.com/SlurmKit/slurm-panel/releases/tag/v0.2.7) · [所有版本](https://github.com/SlurmKit/slurm-panel/releases)
+[发布说明与 SHA-256 校验文件](https://github.com/SlurmKit/slurm-panel/releases/tag/v0.3.0) · [所有版本](https://github.com/SlurmKit/slurm-panel/releases)
 
 | Web 版 · 集群首页 | 桌面版 · 提交作业 |
 | :---: | :---: |
@@ -24,8 +24,9 @@ Slurm Panel 是面向 [Slurm Workload Manager](https://slurm.schedmd.com/) 的�
 ## 核心特性
 
 - **跨版本 REST API 覆盖**。面板自动发现集群支持的 API，默认逐项选择最新可用版本，并根据用户权限调整操作入口。在 Slurm 26.05.6 测试集群上，面板覆盖了 `v0.0.42` 至 `v0.0.45` 公开的全部 **264 个操作**（按版本分别计数）。
-- **针对 Slurm 任务设计的表单**。必填项直接显示，高级参数按需展开。提交批处理作业前，面板会根据作业类型检查工作目录和环境变量。创建预留时，面板会检查时间、资源和访问范围，并提示需要补充的内容。
-- **响应式集群面板**。从首页进入作业队列、计算节点或分区列表，用筛选条件和自定义列定位资源，再从详情页查看状态。桌面端可拖动调整侧栏宽度，窄屏下通过抽屉菜单切换页面。
+- **作业提交与资源预留**。从常用 `#SBATCH` 指令填入空白字段，用 GiB 填写内存，按本地时间选择日期。提交前可以核对实际请求，常见 Slurm 错误会定位到对应字段。
+- **作业与资源诊断**。查看作业等待原因、对比申请与分配到的资源，在历史记录中检查作业步骤和退出码。筛选计算节点后，CPU 和内存分配统计同步更新。
+- **响应式集群面板**。每个连接分别记住显示列和筛选条件。详情页先展示关键信息，也可以搜索嵌套字段或查看原始 JSON。布局适配桌面窗口与窄屏设备。
 
 ## 操作演示
 
@@ -46,7 +47,7 @@ Slurm Panel 是面向 [Slurm Workload Manager](https://slurm.schedmd.com/) 的�
 使用 Docker 在本机启动 Web 版。
 
 ```sh
-docker run -d -p 127.0.0.1:8765:8765 ghcr.io/slurmkit/slurm-panel:0.2.7
+docker run -d -p 127.0.0.1:8765:8765 ghcr.io/slurmkit/slurm-panel:0.3.0
 ```
 
 打开 <http://127.0.0.1:8765>。Docker Compose 部署、离线安装、源码构建和反向代理配置见[部署指南](docs/zh-CN/deployment.md)。
@@ -66,9 +67,10 @@ docker run -d -p 127.0.0.1:8765:8765 ghcr.io/slurmkit/slurm-panel:0.2.7
 
 ## 参与贡献
 
-界面源码位于 `packages/ui/`。Web 版和桌面版共用 `internal/panel/` 中的请求处理逻辑。提交 PR 前可运行 Go 测试。
+界面源码位于 `packages/ui/`。Web 版和桌面版共用 `internal/panel/` 中的请求处理逻辑。提交 PR 前可运行界面和后端测试。
 
 ```sh
+node --test tests/*.test.mjs
 go test ./internal/panel
 ```
 

@@ -48,22 +48,35 @@ export function discoverFields(document, operation, key, rows) {
   return [...keys].sort();
 }
 
-function scalar(value) {
+export function scalar(value) {
   if (value == null || value === "") return null;
   if (typeof value !== "object") return value;
   if (Array.isArray(value)) {
     return value.map(entry => {
       if (entry?.type && entry.count != null) {
         const name = entry.name ? `${entry.type}/${entry.name}` : entry.type;
-        return `${name}=${scalar(entry.count)}`;
+        const count = scalar(entry.count);
+        return count == null || count === -2 ? null : `${name}=${count === Infinity ? "∞" : count}`;
       }
-      if (entry?.name && entry.value != null) return `${entry.name}=${scalar(entry.value)}`;
+      if (entry?.name && entry.value != null) {
+        const count = scalar(entry.value);
+        return count == null ? null : `${entry.name}=${count === Infinity ? "∞" : count}`;
+      }
       return scalar(entry);
     }).filter(v => v != null).join(", ") || null;
   }
-  if (value.infinite) return Infinity;
-  if (Object.hasOwn(value, "set") && Object.hasOwn(value, "number")) return value.set ? value.number : null;
+  if (isSlurmNumber(value)) {
+    if (value.infinite) return Infinity;
+    return value.set === false ? null : value.number ?? null;
+  }
   return JSON.stringify(value);
+}
+
+export function isSlurmNumber(value) {
+  return value != null && typeof value === "object" &&
+    (value.set === false || value.infinite === true ||
+      (Object.hasOwn(value, "number") && (typeof value.set === "boolean" || typeof value.infinite === "boolean"))) &&
+    Object.keys(value).every(key => ["set", "number", "infinite"].includes(key));
 }
 
 function elapsed(row) {
@@ -79,8 +92,9 @@ function elapsed(row) {
   return Math.max(0, resumed ? before + end - resumed : end - start);
 }
 
-const timestamps = new Set(["start_time", "submit_time", "end_time", "eligible_time", "accrue_time",
+export const timestamps = new Set(["start_time", "submit_time", "end_time", "eligible_time", "accrue_time",
   "deadline", "last_sched_evaluation", "preempt_time", "preemptable_time", "boot_time", "slurmd_start_time",
+  "begin_time", "last_update", "last_busy", "reason_changed_at", "tls_cert_last_renewal",
   "time.eligible", "time.start", "time.end", "time.submission"]);
 
 export function fieldValue(row, key) {
@@ -100,6 +114,13 @@ export function fieldValue(row, key) {
     return scalar(row.nodes);
   }
   if (key === "min_memory") return scalar(row.memory_per_cpu) ?? scalar(row.memory_per_node);
+  if (key === "fairshare" && row.fairshare?.factor != null) return scalar(row.fairshare.factor);
+  if (key === "exit_code" && row.exit_code && typeof row.exit_code === "object") {
+    const code = scalar(row.exit_code.return_code);
+    const signal = scalar(row.exit_code.signal?.id);
+    if (code != null || signal != null) return `${code ?? "—"}:${signal ?? 0}`;
+    return scalar(row.exit_code.status);
+  }
   if (key === "time_used") return elapsed(row);
   if (key === "time_left") {
     const limit = scalar(row.time_limit);
@@ -107,7 +128,7 @@ export function fieldValue(row, key) {
     return limit == null || used == null ? null : Math.max(0, limit * 60 - used);
   }
   const value = scalar(key.includes(".") ? key.split(".").reduce((obj, name) => obj?.[name], row) : row[key]);
-  if (key === "state_reason" && value === "None") return null;
+  if (["state_reason", "state.reason"].includes(key) && value === "None") return null;
   if (timestamps.has(key) && !value) return null;
   return value;
 }
@@ -116,10 +137,15 @@ export function fieldText(row, key, language) {
   return formatValue(key, fieldValue(row, key), language);
 }
 
-function formatValue(key, value, language) {
+export function formatValue(key, value, language) {
   if (value == null) return "—";
   if (value === Infinity) return "∞";
-  if (timestamps.has(key) && typeof value === "number") return new Date(value * 1000).toLocaleString(language);
+  if (timestamps.has(key) && typeof value === "number") {
+    const date = new Date(value * 1000);
+    return Number.isFinite(date.getTime()) ? date.toLocaleString(language) : String(value);
+  }
+  // Slurm transmits the OS load average in hundredths.
+  if (key === "cpu_load" && Number.isInteger(value)) return (value / 100).toFixed(2);
   if (["time_used", "time_left", "time.elapsed"].includes(key) && typeof value === "number") {
     const days = Math.floor(value / 86400);
     const clock = [Math.floor(value / 3600) % 24, Math.floor(value / 60) % 60, value % 60];
@@ -181,7 +207,7 @@ export function filterValues(key, value, row) {
 
 export function filterText(key, value, language) {
   if (value === "Infinity") return "∞";
-  if ((timestamps.has(key) || key === "time.elapsed") && Number.isFinite(Number(value))) {
+  if ((timestamps.has(key) || key === "time.elapsed" || key === "cpu_load") && Number.isFinite(Number(value))) {
     return formatValue(key, Number(value), language);
   }
   return value;

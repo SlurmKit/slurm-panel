@@ -18,6 +18,29 @@ function compareVersion(a, b) {
 }
 const bodyOnlyWrites = new Set(["qos", "clusters", "wckeys", "users_association"]);
 
+// slurmdbd advertises these presence flags as strings. A bare flag is true and
+// omitting it is false. Both "flag=" and "flag=true" can yield surprising results.
+const accountFlags = ["with_assocs", "with_coords", "with_wckeys", "with_deleted"];
+export function isAccountFlag(op, name) {
+  return op.method === "GET" && /^\/slurmdb\/v[\d.]+\/(?:accounts?|users?)(?:\/|$)/.test(op.path) &&
+    accountFlags.includes(name);
+}
+
+export function queryString(op, query, includeDetails = false) {
+  const params = new URLSearchParams(query);
+  const flags = [];
+  for (const param of op.params) {
+    if (param.in !== "query" || !isAccountFlag(op, param.name)) continue;
+    const value = params.get(param.name);
+    if (value === "true" || (value == null && includeDetails && param.name !== "with_deleted")) {
+      flags.push(param.name);
+    }
+    if (value === "true" || value === "false") params.delete(param.name);
+  }
+  const suffix = [params.toString(), ...flags].filter(Boolean).join("&");
+  return suffix ? "?" + suffix : "";
+}
+
 export function catalog(doc) {
   return Object.entries(doc.paths || {})
     .flatMap(([path, item]) => {
