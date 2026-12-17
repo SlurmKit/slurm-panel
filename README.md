@@ -17,11 +17,9 @@ Slurm Panel is a modern desktop and web dashboard for [Slurm Workload Manager](h
 
 [Release notes and SHA-256 checksums](https://github.com/SlurmKit/slurm-panel/releases/tag/v0.4.0) · [All releases](https://github.com/SlurmKit/slurm-panel/releases)
 
-**Development preview** · Check available GPUs, NPUs, FPGAs and MPS shares on the home page. Expand **GPU** to see allocations by model.
+**Development preview** · View GPU, NPU and FPGA allocations alongside MPS shares. Expand **GPU** for a breakdown by model.
 
-| Web · Cluster overview | Desktop · Job queue |
-| :---: | :---: |
-| [![Cluster overview showing GPU allocation by model, MPS shares, NPUs and FPGAs](docs/images/web-home.png)](docs/images/web-home.png) | [![Desktop job queue showing running and pending jobs across multiple partitions](docs/images/desktop-queue.png)](docs/images/desktop-queue.png) |
+[![Slurm Panel in a browser showing job and node counts, partitions and resource allocations by model](docs/images/web-home.png)](docs/images/web-home.png)
 
 [Light overview](docs/images/home-light.png) · [Dark overview](docs/images/home-dark.png) · [Job submission for 64 H100 nodes](docs/images/desktop-submit.png)
 

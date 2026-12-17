@@ -19,9 +19,7 @@ Slurm Panel 是面向 [Slurm Workload Manager](https://slurm.schedmd.com/) 的�
 
 **开发版预览** · 首页展示 GPU、NPU、FPGA 和 MPS 共享配额的分配情况。展开 **GPU** 可按型号查看余量。
 
-| Web 版 · 集群首页 | 桌面版 · 作业队列 |
-| :---: | :---: |
-| [![集群首页按型号展示 GPU 分配情况，同时列出 MPS 共享配额、NPU 和 FPGA](docs/images/web-home-zh-CN.png)](docs/images/web-home-zh-CN.png) | [![桌面版作业队列，展示各分区正在运行和排队的作业](docs/images/desktop-queue-zh-CN.png)](docs/images/desktop-queue-zh-CN.png) |
+[![浏览器中的 Slurm Panel 首页，展示作业、计算节点、分区和各型号资源的分配情况](docs/images/web-home-zh-CN.png)](docs/images/web-home-zh-CN.png)
 
 [浅色首页](docs/images/home-zh-CN-light.png) · [深色首页](docs/images/home-zh-CN-dark.png) · [申请 64 个 H100 节点的作业提交表单](docs/images/desktop-submit-zh-CN.png)
 
