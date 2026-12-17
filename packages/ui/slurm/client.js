@@ -82,6 +82,11 @@ export function createSlurmClient(hostUrl, fetchRequest = fetch) {
     } else if (response.status === 403) {
       status = t("Insufficient permission") + " (HTTP 403)";
     }
+    if (response.status === 400 && /Unexpected HTTP body provided when URL Query provided/i.test(raw)) {
+      const error = Error(status + " · " + t("Slurm rejected the combination of URL query parameters and a JSON body. Send only one of them."));
+      error.status = response.status;
+      throw error;
+    }
     let result;
     try {
       result = raw ? JSON.parse(raw) : {};

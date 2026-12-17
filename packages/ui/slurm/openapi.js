@@ -32,12 +32,15 @@ export function catalog(doc) {
           : serverPath.replace(/\/$/, "") + path;
         const version = route.match(pattern)?.[1];
         if (!version) return [];
+        // Slurm advertises the QoS search filters on POST too, but rejects a query alongside JSON.
+        const qosWrite = key === "post" && op.requestBody && route.replace(/\/$/, "") === `/slurmdb/${version}/qos`;
         const params = new Map();
         for (const entry of [
           ...(item.parameters || []),
           ...(op.parameters || []),
         ]) {
           const p = resolveSchema(entry, doc);
+          if (qosWrite && p.in === "query") continue;
           params.set(p.in + "." + p.name, p);
         }
         return [
