@@ -21,7 +21,7 @@ for (const file of files) {
   copyFileSync(input, target);
 }
 
-for (const file of ["_headers", "demo.html", "demo.js"]) {
+for (const file of ["_headers", "_redirects"]) {
   copyFileSync(join("deploy/cloudflare", file), join(output, file));
 }
 writeFileSync(join(output, "settings"), JSON.stringify({ version, forwarding: false }) + "\n");

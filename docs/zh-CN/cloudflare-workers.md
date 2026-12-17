@@ -42,9 +42,9 @@ npx wrangler deploy
 
 ## 在线演示
 
-[在线体验](https://slurm-panel.vktest.workers.dev/demo)使用独立的 `/demo` 静态页面。只有打开该页面，浏览器才会向 `https://slurm-panel-demo.vktest.workers.dev/session` 申请临时管理员会话。浏览器会[预填连接信息](usage.md#预填连接信息)，令牌不会发送到面板服务器。点击「连接集群」即可进入首页。每次访问都会创建独立会话，有效期为两小时。
+[在线演示](https://slurm-panel-demo.vktest.workers.dev/demo)由独立的 Worker 提供。每次访问都会创建一个有效期为两小时的独立管理员会话，随后跳转到公共面板的[连接确认页](usage.md#预填连接信息)。面板会从网址的 `#` 片段中读取令牌，清除地址栏中的连接信息，再显示预填的表单。点击「连接集群」即可进入首页。
 
-正常打开面板首页 `/` 不会申请演示会话。演示服务独立运行，部署面板不会同时部署该服务的副本。
+部署面板不会同时部署演示服务。打开首页 `/` 也不会申请演示会话。为了兼容旧书签，面板通过[静态跳转规则](../../deploy/cloudflare/_redirects)将 `/demo`、`/demo/` 和 `/demo.html` 转到公共演示服务。如果自建站点不需要这些入口，部署前可清空该文件中的规则。
 
 ## 配置 API 网关
 

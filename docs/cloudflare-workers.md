@@ -42,9 +42,9 @@ Check the account and Worker name before deploying. If that name is already in u
 
 ## Live demo
 
-The [demo link](https://slurm-panel.vktest.workers.dev/demo) opens a separate static page at `/demo`. Only that page requests a temporary administrator session from `https://slurm-panel-demo.vktest.workers.dev/session`. The browser opens the [prefilled connection form](usage.md#prefill-a-connection) without sending the token to the panel server. Select **Connect to cluster** to continue. Each visit creates an isolated session that expires after two hours.
+The [live demo](https://slurm-panel-demo.vktest.workers.dev/demo) runs on a separate Worker. It creates an isolated two-hour administrator session and redirects the browser to the hosted panel's [prefilled connection form](usage.md#prefill-a-connection). The token travels in the URL fragment, which the panel clears before showing the form. Select **Connect to cluster** to continue.
 
-The normal panel entry at `/` does not request a demo session. The demo service is hosted separately. Deploying the panel does not deploy a copy of that service.
+Deploying the panel does not deploy the demo service. Opening `/` never requests a demo session. For older bookmarks, [static redirects](../deploy/cloudflare/_redirects) forward `/demo`, `/demo/` and `/demo.html` to the public demo. Remove those rules from the file before deploying if you want to disable these links on your own site.
 
 ## Connect the API gateway
 

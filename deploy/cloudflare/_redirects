@@ -1,0 +1,4 @@
+# An explicit query keeps parameters from old bookmarks on the panel's origin.
+/demo      https://slurm-panel-demo.vktest.workers.dev/demo?from=panel 302
+/demo/     https://slurm-panel-demo.vktest.workers.dev/demo?from=panel 302
+/demo.html https://slurm-panel-demo.vktest.workers.dev/demo?from=panel 302

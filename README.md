@@ -4,7 +4,7 @@
 
 Slurm Panel is a modern desktop and web dashboard for [Slurm Workload Manager](https://slurm.schedmd.com/). It reads your cluster’s OpenAPI schema and turns `slurmrestd` operations into filterable tables, resource details, and forms with built-in validation.
 
-[**Try the live demo**](https://slurm-panel.vktest.workers.dev/demo) · [Features](#features) · [Walkthrough](#demo) · [Quickstart](#quickstart) · [Documentation](#documentation) · [简体中文](README.zh-CN.md)
+[**Try the live demo**](https://slurm-panel-demo.vktest.workers.dev/demo) · [Features](#features) · [Walkthrough](#demo) · [Quickstart](#quickstart) · [Documentation](#documentation) · [简体中文](README.zh-CN.md)
 
 ## Downloads · v0.4.0
 
@@ -33,7 +33,7 @@ Slurm Panel is a modern desktop and web dashboard for [Slurm Workload Manager](h
 
 ## Demo
 
-[Open the live demo](https://slurm-panel.vktest.workers.dev/demo) and select **Connect to cluster**. Each visitor gets a separate two-hour administrator session. Expand **GPU** on the home page to compare models, or submit a job without affecting other visitors. Use sample data only.
+[Open the live demo](https://slurm-panel-demo.vktest.workers.dev/demo) and select **Connect to cluster**. Each visitor gets a separate two-hour administrator session. Expand **GPU** on the home page to compare models, or submit a job without affecting other visitors. Use sample data only.
 
 The walkthrough below shows how to find a node range in [**Partitions**](docs/images/web-partitions.png), look up a node in [**Compute nodes**](docs/images/web-nodes.png) and check its GPU allocations.
 
