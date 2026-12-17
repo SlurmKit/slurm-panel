@@ -1,5 +1,6 @@
 import { t } from "../i18n/index.js";
 import { pages } from "../slurm/resources.js";
+import { homeGres } from "./home-gres.js";
 
 function label(tag, text, className) {
   const item = document.createElement(tag);
@@ -12,6 +13,7 @@ export function renderHome(container, { connected, icon, openConnections, showCo
   const updates = [];
   container.replaceChildren();
   const shortcuts = label("div", "", "sheet home-links");
+  const resources = document.createDocumentFragment();
   function shortcut(symbol, title, description, action) {
     const button = label("button", "");
     button.type = "button";
@@ -34,7 +36,9 @@ export function renderHome(container, { connected, icon, openConnections, showCo
   } else {
     if (queries.length) {
       const stats = label("div", "", "home-stats");
+      container.append(stats);
       for (const { page, op } of queries) {
+        const gres = page === "nodes" ? homeGres(resources, icon) : null;
         const card = label("button", "", "metric");
         const value = label("strong", "…");
         const note = label("small", t("Loading…"));
@@ -52,15 +56,16 @@ export function renderHome(container, { connected, icon, openConnections, showCo
             const text = summary(page, rows);
             if (value.textContent !== String(rows.length)) value.textContent = rows.length;
             if (note.textContent !== text) note.textContent = text;
+            gres?.update(rows);
           } catch (error) {
             if (stale()) return;
             if (value.textContent === "…") value.textContent = "—";
             note.textContent = t(value.textContent === "—" ? "Unavailable" : "Refresh failed. Showing the last count.");
             card.title = error.message;
+            gres?.failed();
           }
         });
       }
-      container.append(stats);
     }
     container.append(label("h2", t("Quick actions")));
     if (submit) shortcut("play", "Submit job", "Choose a partition and run a batch script.", submit);
@@ -68,7 +73,7 @@ export function renderHome(container, { connected, icon, openConnections, showCo
     if (available("history")) shortcut("clock", "Job history", "Review completed jobs and their exit status.", () => visit("history"));
     shortcut("link", "Connections", "Switch users, add a cluster or check permissions.", openConnections);
   }
-  container.append(shortcuts);
+  container.append(shortcuts, resources);
   return (stale, mode, signal) => Promise.all(updates.map(update => update(stale, mode, signal)));
 }
 

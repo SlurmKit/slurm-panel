@@ -6,6 +6,8 @@
 
 首次打开「首页」时，点击「连接集群」开始配置。连接后，点击概览卡片即可查看作业队列、计算节点或分区。点击「刷新」更新统计数据。常用操作会根据当前身份可用的接口显示。
 
+「常用操作」下方的「通用资源 (GRES)」汇总当前账号可见节点的已分配量和配置总量。点击 GPU 等资源名称旁的箭头，可展开对比各个型号。「未分配」是配置总量减去已分配量，作业实际可用的数量还受节点状态、预留和调度策略限制。节点未上报用量或资源设为 [`no_consume`](https://slurm.schedmd.com/gres.html) 时，相关数值显示为「—」。
+
 点击左下角的齿轮，打开「设置」页面（`#/settings`），即可切换主题和界面语言。面板会在本机记住这两项设置。
 
 刷新时图标会旋转，当前数据保持可见。列表会保留筛选条件、排序和滚动位置。自动刷新间隔默认为 5 秒，可在「设置 → 数据刷新」中调整，设为 `0` 即可只使用手动刷新。间隔过短会增加集群负载。
@@ -104,6 +106,19 @@ Slurm 使用同一接口新建和修改分区。如果可以查询分区列表�
 | `embed` | 设置为 `1` 时隐藏面包屑导航 |
 
 `page` 支持 `jobs`、`nodes`、`partitions`、`accounts`、`users`、`associations`、`reservations`、`licenses`、`shares`、`history`、`qos`、`clusters`、`instances`、`tres`、`wckeys`、`controller`、`database` 和 `hostlists`。
+
+### 预填连接信息
+
+可信门户可以将短时有效的个人 JWT 放在 [URL 片段](https://developer.mozilla.org/en-US/docs/Web/URI/Reference/Fragment)中。请在打开链接时替换 `YOUR_JWT`，并对包含网关路径前缀的完整集群地址进行 URL 编码。
+
+```text
+https://panel.example.com/?page=jobs#endpoint=https%3A%2F%2Fslurm.example.com&jwt=YOUR_JWT
+https://panel.example.com/?endpoint=https%3A%2F%2Fslurm.example.com#jwt=YOUR_JWT
+```
+
+使用第一种写法时，浏览器加载面板页面的请求中不包含集群地址和令牌。如果只传 `#jwt=YOUR_JWT`，请核对服务器预设地址或手动填写集群地址。面板读取后会从地址栏移除令牌，用圆点遮挡输入框内容，跳过自动登录，默认不勾选「记住令牌」。请先核对地址，再测试或连接。修改预填的集群地址会清空对应令牌。
+
+拿到原始链接的人在令牌过期前都能使用它。请使用可信的 HTTPS 站点和短时令牌，避免转发、记录或收藏原始链接。[查询参数可能出现在日志中](https://owasp.org/www-community/vulnerabilities/Information_exposure_through_query_strings_in_url)，因此面板会忽略 `?jwt=` 和 `?token=`。如需重复访问，请收藏登录后的工作区链接。
 
 ## 编辑服务质量策略
 

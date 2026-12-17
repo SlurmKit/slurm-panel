@@ -6,6 +6,8 @@
 
 On **Home**, choose **Connect to cluster** to get started. After connecting, select a summary card to open the queue, nodes, or partitions. **Refresh** updates the counts. Quick actions depend on the operations available to your identity.
 
+Below **Quick actions**, **Generic resources (GRES)** shows allocations and configured totals across the nodes you can see. Expand a resource such as **GPU** to compare models. **Unallocated** is the difference between configured and allocated counts. Node state, reservations and scheduling rules can still limit what a job can use. A dash indicates an unknown or inapplicable count, including resources configured with [`no_consume`](https://slurm.schedmd.com/gres.html).
+
 Select the gear in the lower-left corner to open Settings (`#/settings`) and change the theme and language. The panel remembers both on this device.
 
 **Refresh** keeps the current data visible while the icon spins. Lists retain their filters, sort order and scroll position. Under **Settings → Data refresh**, change the default interval of 5 seconds or set it to `0` for manual refresh only. Short intervals increase cluster load.
@@ -104,6 +106,19 @@ Slurm uses the same endpoint for creation and editing. When the list endpoint is
 | `embed` | Set to `1` to hide the breadcrumb. |
 
 Supported pages are `jobs`, `nodes`, `partitions`, `accounts`, `users`, `associations`, `reservations`, `licenses`, `shares`, `history`, `qos`, `clusters`, `instances`, `tres`, `wckeys`, `controller`, `database`, and `hostlists`.
+
+### Prefill a connection
+
+A trusted portal can put a short-lived personal JWT in the [URL fragment](https://developer.mozilla.org/en-US/docs/Web/URI/Reference/Fragment). Replace `YOUR_JWT` at runtime. Percent-encode the endpoint, including any gateway path prefix.
+
+```text
+https://panel.example.com/?page=jobs#endpoint=https%3A%2F%2Fslurm.example.com&jwt=YOUR_JWT
+https://panel.example.com/?endpoint=https%3A%2F%2Fslurm.example.com#jwt=YOUR_JWT
+```
+
+The first form keeps both values out of the request for the page. With `#jwt=YOUR_JWT` alone, check the server's preset or enter the cluster address. The panel removes the fragment, masks the token and skips automatic sign-in. **Remember token** starts off. Verify the endpoint before testing or connecting. Editing a prefilled endpoint clears its token.
+
+Anyone with the original link can use the token until it expires. Avoid sharing, logging or bookmarking it. Use a trusted HTTPS panel and a short lifetime. The panel ignores `?jwt=` and `?token=` because [query strings can appear in logs](https://owasp.org/www-community/vulnerabilities/Information_exposure_through_query_strings_in_url). For repeat access, bookmark the workspace after connecting.
 
 ## Editing QoS policies
 

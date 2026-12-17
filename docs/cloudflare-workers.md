@@ -65,7 +65,7 @@ Allow additional methods such as `POST` and `DELETE` only for operations your ga
 ## Verify the deployment
 
 1. Open `/settings` on the deployed origin. Check the version and `"forwarding":false`. Open `/#/settings` for the settings page.
-2. Open **Connections** and enter the API URL and your personal JWT. Keep tokens out of the repository, Worker configuration and URLs. Only enter credentials on a deployment you trust.
+2. Open **Connections** and enter the API URL and your personal JWT. Keep tokens out of the repository, Worker configuration and query strings. If a trusted portal opens the panel for you, see [prefill a connection](usage.md#prefill-a-connection).
 3. Open **Home** and **Job queue**. In the browser's Network panel, check that Slurm requests go to the API host and return cluster data.
 
 A [workers.dev address](https://developers.cloudflare.com/workers/configuration/routing/workers-dev/) is public by default. For a restricted panel, configure Cloudflare Access for the site and check all enabled deployment URLs. Protect the Slurm API separately.

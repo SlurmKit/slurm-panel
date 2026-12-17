@@ -65,7 +65,7 @@ Vary: Origin
 ## 验证部署
 
 1. 访问面板域名下的 `/settings`，确认版本号和 `"forwarding":false`。打开 `/#/settings` 可进入界面设置页。
-2. 进入「连接」，填写 API 地址和个人 JWT。只在可信站点输入凭据，避免将令牌放入仓库、Worker 配置或链接。
+2. 进入「连接」，填写 API 地址和个人 JWT。只在可信站点输入凭据，避免将令牌放入仓库、Worker 配置或查询参数。如需从可信门户打开面板，请参阅[预填连接信息](usage.md#预填连接信息)。
 3. 打开「首页」和「作业队列」。在浏览器开发者工具的网络面板中，确认 Slurm 请求发往 API 域名并返回集群数据。
 
 [workers.dev 地址](https://developers.cloudflare.com/workers/configuration/routing/workers-dev/)默认公开。如需限制面板访问，可为站点配置 Cloudflare Access，并检查所有已启用的部署地址。Slurm API 的访问权限需要单独保护。

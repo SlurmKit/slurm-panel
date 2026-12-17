@@ -2,6 +2,7 @@ import { reviewChanges, reviewRequest } from "./components/confirmation.js";
 import { el } from "./components/elements.js";
 import { listPrefix } from "./components/field-controls.js";
 import { bindTokenInput } from "./components/token-input.js";
+import { takeConnectionLink } from "./components/connection-link.js";
 import { nodeAllocation, renderRecord, stateBadge } from "./components/record-details.js";
 import { associationQos } from "./components/association-qos.js";
 import {
@@ -37,6 +38,9 @@ const operationsByPage = new Map();
 const $ = (selector) => document.querySelector(selector);
 const $$ = (selector) => [...document.querySelectorAll(selector)];
 const tokenInput = bindTokenInput($("#token"));
+let pendingLink = takeConnectionLink();
+let settingsReady = false;
+let linkedPage = null;
 function pageOperations(page) {
   if (operationsByPage.has(page)) return operationsByPage.get(page);
   const unique = new Map();
@@ -246,10 +250,11 @@ function renderEndpoints() {
   for (const profile of saved) if (profile.rememberAddress) addEndpointChoice(profile.endpoint);
 }
 function loadProfile(profile) {
+  linkedPage = null;
   editingKey = profile?.key || "";
   renderEndpoints();
   $("#profileName").value = profile?.name || "";
-  $("#endpoint").value = profile?.endpoint || preset;
+  $("#endpoint").value = profile?.endpoint ?? preset;
   tokenInput.set(profile?.token || "");
   autofilledFor = profile?.token ? profile.endpoint : "";
   $("#connectVersion").value = profile?.version || "";
@@ -662,7 +667,7 @@ async function checkConnection(login, resumePage = null, restored = null) {
     $("#status").textContent = t("Connected");
     $("#status").className = "online";
     let route = readRoute(location.hash, pages);
-    const page = availablePage(resumePage) || availablePage(previousPage) ||
+    const page = availablePage(resumePage) || availablePage(linkedPage) || availablePage(previousPage) ||
         availablePage(requestedPage) ||
         Object.keys(pages).map(availablePage).find(Boolean);
     const legacy = history.state?.recordDetail || history.state?.jobDetail;
@@ -720,6 +725,7 @@ function closeSettings() {
   $("#settingsButton").removeAttribute("aria-current");
 }
 function closeConnections() {
+  linkedPage = null;
   $("#connect").hidden = true;
   $("#profilesPage").hidden = true;
   $("#profileGroups").replaceChildren();
@@ -843,6 +849,42 @@ function editProfile(profile) {
   $("main").scrollTop = 0;
   $(profile && !profile.token ? "#token" : "#profileName").focus();
 }
+function openConnectionLink(input) {
+  if (!connection) clearSession();
+  openProfiles(false);
+  if ($("#login").hidden) editProfile(null);
+  let endpoint = preset;
+  let error = "";
+  if (input.endpoint !== null) {
+    try {
+      endpoint = normalize(input.endpoint);
+    } catch {
+      endpoint = "";
+      error = t("Invalid endpoint in link");
+    }
+  }
+  const invalidEndpoint = Boolean(error);
+  if (input.error === "query") error = t("Use #jwt= for a token link. Query-string tokens are ignored.");
+  else if (input.error) error = t("Invalid connection link.");
+  // A link always opens a fresh form. Never borrow a saved identity or remember its token.
+  loadProfile({ endpoint, version: input.version });
+  linkedPage = Object.hasOwn(pages, input.page) ? input.page : null;
+  if (error) showLoginError(invalidEndpoint ? $("#endpoint") : $("#token"), error);
+  else if (input.token) {
+    tokenInput.set(input.token);
+    autofilledFor = endpoint;
+    feedback($("#loginFeedback"), t("Token filled from a link. Verify the cluster address before connecting."));
+  }
+}
+
+function handleConnectionLink() {
+  const input = takeConnectionLink();
+  if (!input) return false;
+  if (settingsReady) openConnectionLink(input);
+  else pendingLink = input;
+  return true;
+}
+
 $("#connection").onclick = () => openProfiles();
 $("#connection").onkeydown = event => {
   if (event.key === "Escape") $("#connectionTip").hidden = true;
@@ -1867,7 +1909,9 @@ function restoreDetailPage(route) {
   history.replaceState(null, "", routeHash(connection, current));
   if (!$("#detailPage").hidden) leaveDetailPage();
 }
+window.addEventListener("hashchange", handleConnectionLink);
 window.addEventListener("popstate", async () => {
+  if (handleConnectionLink()) return;
   if (location.hash === "#/settings") return openSettings(false);
   if (location.hash === "#/profiles") return openProfiles(false);
   if (location.hash === "#/home" || !location.hash) return navigate("home", "replace");
@@ -3502,15 +3546,21 @@ if (link.has("endpoint")) {
     invalidPreset = true;
   }
 }
-const savedProfiles = profiles();
-const initialEndpoint = link.has("endpoint") ? preset :
-  savedProfiles.find(profile => profile.rememberAddress)?.endpoint || preset;
-const matching = savedProfiles.filter(profile => profile.endpoint === initialEndpoint);
-loadProfile(matching.length === 1 ? matching[0] : {endpoint: initialEndpoint});
-if (link.has("version")) $("#connectVersion").value = link.get("version");
-updateMode();
-if (invalidPreset) message(t("Invalid endpoint in link"));
-try {
+async function startSession() {
+  settingsReady = true;
+  if (pendingLink) {
+    openConnectionLink(pendingLink);
+    pendingLink = null;
+    return;
+  }
+  const savedProfiles = profiles();
+  const initialEndpoint = link.has("endpoint") ? preset :
+    savedProfiles.find(profile => profile.rememberAddress)?.endpoint || preset;
+  const matching = savedProfiles.filter(profile => profile.endpoint === initialEndpoint);
+  loadProfile(matching.length === 1 ? matching[0] : {endpoint: initialEndpoint});
+  if (link.has("version")) $("#connectVersion").value = link.get("version");
+  updateMode();
+  if (invalidPreset) message(t("Invalid endpoint in link"));
   const showSettings = location.hash === "#/settings";
   const showProfiles = location.hash === "#/profiles";
   const startHome = location.hash === "#/home" || (!location.hash && !link.has("endpoint") && !link.has("version") && (!requestedPage || requestedPage === "home"));
@@ -3519,6 +3569,9 @@ try {
   if (showSettings) openSettings(false);
   else if (showProfiles) openProfiles(false);
   else if (startHome && !connection && !$("#loginFeedback").textContent) navigate("home", "replace");
+}
+try {
+  await startSession();
 } finally {
   delete document.body.dataset.starting;
 }
