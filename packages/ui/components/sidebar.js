@@ -5,28 +5,71 @@ export function setupSidebar(onResize) {
   const sidebar = document.querySelector("#sidebar");
   const toggle = document.querySelector("#sidebarToggle");
   setupMenu(sidebar);
-  setupIconHints(sidebar);
+  const desktop = matchMedia("(min-width: 721px)");
   const storageKey = "slurm-panel.sidebarWidth";
-  const iconWidth = 72;
+  // Keep the existing stored value for icons. CSS sets the width for each density.
+  const collapsed = 72;
+  const railWidth = () => parseInt(getComputedStyle(sidebar).getPropertyValue("--sidebar-rail"), 10);
   const minimum = 178;
-  const snapPoint = (iconWidth + minimum) / 2;
   const maximum = () => Math.min(420, Math.floor(window.innerWidth * 0.42));
   const expandedKey = "slurm-panel.sidebarExpandedWidth";
   let expandedWidth = 0;
   let preferred;
   let drag;
+  let hoverTimer;
+
+  function updateToggle() {
+    const preview = sidebar.classList.contains("preview");
+    const label = preview ? "Pin sidebar" : preferred === collapsed ? "Expand sidebar" : "Collapse sidebar";
+    toggle.dataset.ariaLabel = label;
+    toggle.setAttribute("aria-label", t(label));
+    toggle.dataset.title = preview ? "" : label;
+    toggle.title = t(toggle.dataset.title);
+    toggle.setAttribute("aria-expanded", String(preview || preferred !== collapsed));
+  }
+  // A preview covers the page without resizing the grid or saving a new width.
+  function preview(open) {
+    clearTimeout(hoverTimer);
+    if (open && (preferred !== collapsed || drag || !desktop.matches)) return;
+    if (sidebar.classList.contains("preview") === open) return;
+    sidebar.classList.toggle("preview", open);
+    updateToggle();
+  }
+  sidebar.addEventListener("pointerover", event => {
+    if (event.pointerType !== "mouse" || event.buttons || drag || preferred !== collapsed || !desktop.matches) return;
+    if (event.target !== handle && sidebar.contains(event.relatedTarget) && event.relatedTarget !== handle) return;
+    clearTimeout(hoverTimer);
+    if (event.target !== handle && !sidebar.classList.contains("preview"))
+      hoverTimer = setTimeout(() => preview(true), 140);
+  });
+  sidebar.addEventListener("pointerleave", () => {
+    clearTimeout(hoverTimer);
+    if (sidebar.classList.contains("preview") && !sidebar.querySelector("button:focus-visible"))
+      hoverTimer = setTimeout(() => preview(false), 120);
+  });
+  sidebar.addEventListener("focusin", event => {
+    if (event.target.matches("button:focus-visible")) preview(true);
+  });
+  sidebar.addEventListener("focusout", event => {
+    if (!sidebar.contains(event.relatedTarget) || event.relatedTarget === handle) preview(false);
+  });
+  sidebar.addEventListener("click", event => {
+    if (event.target.closest("button")) preview(false);
+  });
+  document.addEventListener("keydown", event => {
+    if (event.key === "Escape") preview(false);
+  });
+  window.addEventListener("blur", () => preview(false));
 
   function layout() {
-    const icons = preferred === iconWidth;
+    const icons = preferred === collapsed;
     const changed = icons !== sidebar.classList.contains("icons-only");
     sidebar.classList.toggle("icons-only", icons);
-    const label = icons ? "Expand sidebar" : "Collapse sidebar";
-    toggle.dataset.title = toggle.dataset.ariaLabel = label;
-    toggle.title = t(label);
-    toggle.setAttribute("aria-label", toggle.title);
-    toggle.setAttribute("aria-expanded", String(!icons));
-    if (preferred) {
-      const width = icons ? iconWidth : Math.max(minimum, Math.min(preferred, maximum()));
+    if (!icons || drag || !desktop.matches) preview(false);
+    updateToggle();
+    const expanded = icons ? expandedWidth : preferred;
+    if (expanded) {
+      const width = Math.max(minimum, Math.min(expanded, maximum()));
       document.body.style.setProperty("--sidebar-width", width + "px");
     } else {
       document.body.style.removeProperty("--sidebar-width");
@@ -40,7 +83,7 @@ export function setupSidebar(onResize) {
   }
   function commit(width) {
     preferred = width;
-    if (width !== iconWidth) expandedWidth = width;
+    if (width !== collapsed) expandedWidth = width;
     layout();
     try {
       if (preferred) localStorage.setItem(storageKey, preferred);
@@ -53,21 +96,22 @@ export function setupSidebar(onResize) {
   }
   try {
     preferred = Number(localStorage.getItem(storageKey));
-    expandedWidth = preferred === iconWidth ? Number(localStorage.getItem(expandedKey)) : preferred;
+    expandedWidth = preferred === collapsed ? Number(localStorage.getItem(expandedKey)) : preferred;
   } catch {
     preferred = 0;
   }
-  toggle.onclick = () => commit(preferred === iconWidth ? expandedWidth : iconWidth);
-  handle.setAttribute("aria-valuemin", iconWidth);
+  toggle.onclick = () => commit(preferred === collapsed ? expandedWidth : collapsed);
   handle.onpointerdown = event => {
     if (event.button !== 0 || !event.isPrimary) return;
-    drag = {id: event.pointerId, start: event.clientX, width: sidebar.offsetWidth, previous: preferred};
+    clearTimeout(hoverTimer);
+    drag = {id: event.pointerId, start: event.clientX, width: sidebar.offsetWidth,
+      previous: preferred, snapPoint: (railWidth() + minimum) / 2};
     handle.setPointerCapture(event.pointerId);
   };
   handle.onpointermove = event => {
     if (drag?.id !== event.pointerId) return;
     const width = drag.width + event.clientX - drag.start;
-    preferred = width <= snapPoint ? iconWidth : Math.max(minimum, Math.min(width, maximum()));
+    preferred = width <= drag.snapPoint ? collapsed : Math.max(minimum, Math.min(width, maximum()));
     layout();
   };
   handle.onpointerup = event => {
@@ -83,53 +127,30 @@ export function setupSidebar(onResize) {
   };
   handle.ondblclick = () => commit(0);
   handle.onkeydown = event => {
+    const width = preferred === collapsed ? railWidth() : sidebar.offsetWidth;
     const widths = {
-      ArrowLeft: sidebar.offsetWidth <= minimum ? iconWidth : Math.max(minimum, sidebar.offsetWidth - 10),
-      ArrowRight: Math.max(minimum, Math.min(maximum(), sidebar.offsetWidth + 10)),
-      Home: iconWidth, End: maximum(), Enter: 0,
+      ArrowLeft: width <= minimum ? collapsed : Math.max(minimum, width - 10),
+      ArrowRight: Math.max(minimum, Math.min(maximum(), width + 10)),
+      Home: collapsed, End: maximum(), Enter: 0,
     };
     if (!Object.hasOwn(widths, event.key)) return;
     event.preventDefault();
     commit(widths[event.key]);
   };
   window.addEventListener("resize", layout);
-  new ResizeObserver(() => {
-    handle.setAttribute("aria-valuenow", sidebar.offsetWidth);
-  }).observe(sidebar);
+  function updateHandle() {
+    const rail = railWidth();
+    handle.setAttribute("aria-valuemin", rail);
+    handle.setAttribute("aria-valuenow", preferred === collapsed ? rail : sidebar.offsetWidth);
+  }
+  document.querySelector("#layoutSize").addEventListener("change", updateHandle);
+  new ResizeObserver(updateHandle).observe(sidebar);
   layout();
 }
 
 export function revealCurrentNav() {
   const item = document.querySelector('.workspace-nav [aria-current="page"]');
   item?.scrollIntoView({block: "nearest"});
-}
-
-function setupIconHints(sidebar) {
-  const hint = document.createElement("div");
-  hint.className = "sidebar-hint";
-  hint.setAttribute("aria-hidden", "true");
-  sidebar.append(hint);
-  const hide = () => { hint.hidden = true; };
-  hide();
-  for (const button of sidebar.querySelectorAll("nav button")) {
-    const show = () => {
-      if (!sidebar.classList.contains("icons-only") || button.disabled) return;
-      const rect = button.getBoundingClientRect();
-      hint.textContent = button.textContent.trim();
-      hint.style.top = `${rect.top + rect.height / 2}px`;
-      hint.hidden = false;
-    };
-    button.addEventListener("pointerenter", show);
-    button.addEventListener("focus", show);
-    button.addEventListener("pointerleave", hide);
-    button.addEventListener("blur", hide);
-  }
-  sidebar.addEventListener("click", hide);
-  sidebar.addEventListener("scroll", hide, true);
-  sidebar.addEventListener("keydown", event => {
-    if (event.key === "Escape") hide();
-  });
-  window.addEventListener("resize", hide);
 }
 
 function setupMenu(sidebar) {

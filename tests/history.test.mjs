@@ -2,30 +2,140 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   attemptKey, filterHistory, parseHistoryValues, pastRange, historyFields, historyFilters, historyQuery, invalidHistoryValue,
+  periods, rangeBounds, validRange,
 } from '../packages/ui/slurm/history.js';
 import {createTableView, saveTableView, setOnlyMyJobs} from '../packages/ui/components/table-preferences.js';
+import {historyRefreshDelay, showHistoryProgress} from '../packages/ui/components/job-history.js';
 
 const op = {
   path: '/slurmdb/v0.0.45/jobs/',
   params: ['start_time', 'end_time', 'skip_steps', 'disable_truncate_usage_time', 'show_duplicates', ...Object.keys(historyFields)]
     .map(name => ({name, in: 'query'})),
 };
-const options = {username:'alice', details:true, now:100000};
+const options = {username:'alice', details:true, now:1000000};
 const params = q => new URL(q.path, 'https://example.org').searchParams;
 
-test('a new view queries the last hour and keeps full timestamps without downloading steps', () => {
+test('history polling is opt-in and follows the configured interval', () => {
+  const toggle = {checked:false, parentElement:{}};
+  assert.equal(historyRefreshDelay(toggle, 5), 0);
+  assert.equal(toggle.disabled, false);
+  assert.match(toggle.parentElement.title, /Start auto-refresh/);
+  toggle.checked = true;
+  assert.equal(historyRefreshDelay(toggle, 5, '48h'), 5000);
+  assert.equal(historyRefreshDelay(toggle, 30, 'week'), 30000);
+  assert.match(toggle.parentElement.title, /Pause auto-refresh/);
+  toggle.checked = false;
+  assert.equal(historyRefreshDelay(toggle, 30, 'week'), 0);
+});
+
+test('a disabled interval or expired range pauses history until explicitly resumed', () => {
+  const toggle = {checked:true, parentElement:{}};
+  assert.equal(historyRefreshDelay(toggle, 0, '48h'), 0);
+  assert.match(toggle.parentElement.title, /Settings/);
+  assert.ok(toggle.disabled && !toggle.checked);
+  assert.equal(historyRefreshDelay(toggle, 5, '48h'), 0);
+  assert.ok(!toggle.disabled);
+  toggle.checked = true;
+  const now = Math.floor(Date.now() / 1000);
+  assert.equal(historyRefreshDelay(toggle, 5, {start:1, end:now + 600}), 5000);
+  assert.equal(historyRefreshDelay(toggle, 5, {start:1, end:now}), 0);
+  assert.ok(toggle.disabled && !toggle.checked);
+  assert.match(toggle.parentElement.title, /Past date ranges/);
+  assert.equal(historyRefreshDelay(toggle, 5, 'hour'), 0);
+  assert.ok(!toggle.disabled);
+});
+
+function progressControls(t) {
+  t.mock.timers.enable({apis: ['setTimeout']});
+  const before = Object.getOwnPropertyDescriptor(globalThis, 'document');
+  const doc = {activeElement: null};
+  Object.defineProperty(globalThis, 'document', {configurable:true, value:doc});
+  t.after(() => {
+    if (before) Object.defineProperty(globalThis, 'document', before);
+    else delete globalThis.document;
+  });
+  const refresh = {focus() { doc.activeElement = refresh; }};
+  const cancel = {hidden:true, focus() { doc.activeElement = cancel; }};
+  const status = {textContent:''};
+  function start() {
+    const controller = new AbortController();
+    const stop = () => controller.abort();
+    const finish = showHistoryProgress({refresh, cancel, status, signal:controller.signal, stop});
+    return {stop, finish, signal:controller.signal};
+  }
+  return {start, refresh, cancel, status, doc};
+}
+
+test('quick history reads never replace Refresh, even after the delay elapses', t => {
+  const {start, cancel, status} = progressControls(t);
+  const read = start();
+  t.mock.timers.tick(999);
+  assert.ok(cancel.hidden);
+  read.finish();
+  t.mock.timers.tick(1000);
+  assert.ok(cancel.hidden);
+  assert.equal(status.textContent, '');
+});
+
+test('cancelling a slow history read restores keyboard focus and leaves the next search alone', t => {
+  const {start, refresh, cancel, status, doc} = progressControls(t);
+  refresh.focus();
+  const first = start();
+  t.mock.timers.tick(1000);
+  assert.ok(!cancel.hidden);
+  assert.equal(doc.activeElement, cancel);
+  cancel.onclick();
+  assert.ok(first.signal.aborted && cancel.hidden);
+  assert.equal(doc.activeElement, refresh);
+  assert.match(status.textContent, /Search cancelled/);
+  const next = start();
+  t.mock.timers.tick(1000);
+  first.finish();
+  assert.ok(!cancel.hidden && !next.signal.aborted);
+  assert.equal(status.textContent, 'Searching job history…');
+  next.finish();
+  assert.ok(cancel.hidden);
+  assert.equal(doc.activeElement, refresh);
+});
+
+test('navigation clears a pending or visible cancel control without stealing focus', t => {
+  const {start, cancel, status, doc} = progressControls(t);
+  for (const duration of [100, 1200]) {
+    const request = start();
+    t.mock.timers.tick(duration);
+    request.stop();
+    t.mock.timers.tick(1500);
+    assert.ok(cancel.hidden);
+    assert.equal(cancel.onclick, null);
+    assert.equal(status.textContent, '');
+    assert.equal(doc.activeElement, null);
+  }
+});
+
+test('a new view queries the last 48 hours and keeps full timestamps without downloading steps', () => {
   const initial = historyQuery(op, {}, options);
   assert.deepEqual(Object.fromEntries(params(initial)), {
-    start_time:'96400', end_time:'100000', skip_steps:'true', show_duplicates:'true', disable_truncate_usage_time:'true',
+    start_time:'827200', end_time:'1000000', skip_steps:'true', show_duplicates:'true', disable_truncate_usage_time:'true',
   });
-  const later = historyQuery(op, {}, {...options, now:100030});
-  assert.notEqual(initial.path, later.path);
+  assert.equal(periods.get(validRange())[0], 'Last 48 hours');
+  assert.deepEqual(historyQuery(op, {historyRange:'48h'}, options), initial);
+  const later = historyQuery(op, {}, {...options, now:options.now + 30});
+  assert.equal(params(later).get('start_time'), '827230');
+  assert.equal(params(later).get('end_time'), '1000030');
   assert.equal(initial.key, later.key);
-  assert.equal(params(historyQuery(op, {historyRange:'quarter'}, options)).get('start_time'),'99100');
-  assert.equal(params(historyQuery(op, {historyRange:'six'}, options)).get('start_time'),'78400');
+});
+
+test('explicit history ranges override the default and seed the custom date fields', () => {
+  for (const [historyRange, seconds] of [['quarter',900], ['hour',3600], ['six',21600], ['day',86400], ['48h',172800], ['week',604800]]) {
+    const query = historyQuery(op, {historyRange}, options);
+    const start = options.now - seconds;
+    assert.equal(params(query).get('start_time'), String(start));
+    assert.deepEqual(rangeBounds(historyRange, options.now), {start, end:options.now});
+  }
   const cluster = historyQuery(op, {historyRange:'default'}, options);
   assert.equal(params(cluster).has('start_time'), false);
-  assert.notEqual(cluster.key, initial.key);
+  assert.equal(params(cluster).has('end_time'), false);
+  assert.notEqual(cluster.key, historyQuery(op, {}, options).key);
 });
 
 test('request full records for explicit step columns, sorting, filtering, or missing detail endpoints', () => {
@@ -69,7 +179,7 @@ test('job records distinguish requeues and clusters without relying on step data
 test('only closed custom ranges are archival snapshots', () => {
   assert.equal(pastRange({start:1,end:10},10),true);
   assert.equal(pastRange({start:1,end:11},10),false);
-  for (const range of ['hour','week','day','default',null,{start:100,end:10}]) assert.equal(pastRange(range),false);
+  for (const range of ['hour','week','day','48h','default',null,{start:100,end:10}]) assert.equal(pastRange(range),false);
 });
 
 test('invalid and unknown stored parameters cannot become API options', () => {

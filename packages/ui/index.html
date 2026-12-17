@@ -18,6 +18,7 @@
     <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
       <defs>
         <symbol id="i-add" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+        <symbol id="i-external" viewBox="0 0 24 24"><path d="M7 17 18 6M7 6h11v11"/></symbol>
         <symbol id="i-home" viewBox="0 0 24 24">
           <path d="M3 10l9-7 9 7v10h-6v-7H9v7H3z" />
         </symbol>
@@ -236,9 +237,23 @@
               <option value="system" data-text="System">System</option>
             </select>
           </label>
-          <label><span id="compactLabel" data-text="Compact layout">Compact layout</span>
-            <input id="compactLayout" type="checkbox" role="switch" aria-labelledby="compactLabel">
-          </label>
+          <div class="layout-setting">
+            <div class="layout-caption">
+              <label for="layoutSize" data-text="Layout size">Layout size</label>
+              <span id="layoutSizeValue" aria-hidden="true"></span>
+            </div>
+            <div class="layout-scale">
+              <button type="button" id="layoutSmaller" aria-controls="layoutSize"
+                data-aria-label="Decrease layout size" data-title="Decrease layout size">
+                <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M5 12h14"/></svg>
+              </button>
+              <input type="range" id="layoutSize" min="0" max="2" step="1" value="1" autocomplete="off" />
+              <button type="button" id="layoutLarger" aria-controls="layoutSize"
+                data-aria-label="Increase layout size" data-title="Increase layout size">
+                <svg class="icon" aria-hidden="true"><use href="#i-add"></use></svg>
+              </button>
+            </div>
+          </div>
           <div class="language-settings">
             <label><span data-text="Language">Language</span>
               <select id="language">
@@ -277,7 +292,20 @@
             <dd>
               <a href="https://github.com/SlurmKit/slurm-panel" target="_blank" rel="noopener noreferrer">
                 <span>https://github.com/SlurmKit/slurm-panel</span>
-                <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M7 17 18 6M7 6h11v11"/></svg>
+                <svg class="icon" aria-hidden="true"><use href="#i-external"></use></svg>
+              </a>
+            </dd>
+          </div>
+          <div>
+            <dt data-text="Open source license">Open source license</dt>
+            <dd class="license-links">
+              <a href="https://github.com/SlurmKit/slurm-panel/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">
+                <span>GPL-2.0-or-later</span>
+                <svg class="icon" aria-hidden="true"><use href="#i-external"></use></svg>
+              </a>
+              <a href="https://github.com/SlurmKit/slurm-panel/blob/main/NOTICE" target="_blank" rel="noopener noreferrer">
+                <span data-text="OpenSSL linking exception">OpenSSL linking exception</span>
+                <svg class="icon" aria-hidden="true"><use href="#i-external"></use></svg>
               </a>
             </dd>
           </div>
@@ -391,20 +419,33 @@
       <section id="panel" hidden>
         <div class="heading">
           <h1 id="title"></h1>
-          <label id="jobOwner" hidden>
-            <span data-text="Only my jobs">Only my jobs</span>
-            <input type="checkbox" role="switch" id="myJobsOnly" aria-describedby="connectionUser" />
-          </label>
-          <button id="refresh" aria-label="Refresh" data-aria-label="Refresh">
-            <svg class="icon" aria-hidden="true">
-              <use href="#i-refresh"></use></svg
-            ><span data-text="Refresh">Refresh</span>
-          </button>
+          <div class="job-options">
+            <label id="jobOwner" hidden>
+              <span data-text="Only my jobs">Only my jobs</span>
+              <input type="checkbox" role="switch" id="myJobsOnly" aria-describedby="connectionUser" />
+            </label>
+            <label id="jobRefresh" hidden>
+              <span data-text="Auto-refresh">Auto-refresh</span>
+              <input type="checkbox" role="switch" id="jobAutoRefresh" autocomplete="off" />
+            </label>
+          </div>
+          <div class="refresh-control">
+            <button id="refresh" aria-label="Refresh" data-aria-label="Refresh">
+              <svg class="icon" aria-hidden="true"><use href="#i-refresh"></use></svg>
+              <span data-text="Refresh">Refresh</span>
+            </button>
+            <button id="cancelSearch" type="button" hidden aria-label="Cancel search"
+              data-aria-label="Cancel search" data-title="Cancel search">
+              <svg class="icon" aria-hidden="true"><use href="#i-clear"></use></svg>
+              <span data-text="Cancel">Cancel</span>
+            </button>
+          </div>
         </div>
 
         <div id="home" hidden></div>
         <div id="accountTabs" class="resource-tabs" hidden></div>
         <div id="resourceActions" class="resource-tabs"></div>
+        <p id="historyStatus" role="status"></p>
         <section id="detailLookup" hidden></section>
         <div id="metrics"></div>
         <div id="resourceResult" class="record-view"></div>

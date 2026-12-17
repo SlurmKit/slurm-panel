@@ -32,6 +32,14 @@ function capture() {
   return consumeConnectionLink(location.href, href => history.replaceState(null, "", href));
 }
 
+// Keep the history entry and any record selection intact for Back and refresh.
+export function removeEndpoint({ location, history }) {
+  const url = new URL(location.href);
+  if (!url.searchParams.has("endpoint")) return;
+  url.searchParams.delete("endpoint");
+  history.replaceState(history.state, "", url.href);
+}
+
 // This module loads before the main application's dependency graph.
 let initial = typeof window === "undefined" ? null : capture();
 export function takeConnectionLink() {

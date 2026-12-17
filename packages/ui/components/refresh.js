@@ -1,3 +1,19 @@
+import { t } from "../i18n/index.js";
+
+// A zero global interval can suspend a saved choice without overwriting it.
+export function autoRefreshDelay(toggle, seconds, enabled, reason = "") {
+  if (!reason && !seconds) reason = t("Set a refresh interval above 0 in Settings to enable auto-refresh.");
+  const checked = enabled && !reason;
+  if (toggle.disabled !== Boolean(reason)) toggle.disabled = Boolean(reason);
+  if (toggle.checked !== checked) toggle.checked = checked;
+  const title = reason || t(checked ? "Pause auto-refresh" : "Start auto-refresh") + " · " + seconds + " s";
+  if (toggle.parentElement.title !== title) {
+    toggle.parentElement.title = title;
+    toggle.ariaDescription = reason || null;
+  }
+  return checked ? seconds * 1000 : 0;
+}
+
 // Slurm sends fresh JSON objects even when the records have not changed.
 // Compare them without serializing another copy of a potentially large queue.
 export function sameData(a, b) {
@@ -27,6 +43,8 @@ export function bindRefresh(button, { load, interval, canRefresh }) {
   function schedule() {
     clearTimeout(timer);
     const delay = interval();
+    // Pausing polling should never cancel an explicit search or manual refresh.
+    if (!delay && active?.mode === "auto") reset();
     if (!delay || active) return;
     timer = setTimeout(() => {
       if (canRefresh()) run("auto");
@@ -50,7 +68,7 @@ export function bindRefresh(button, { load, interval, canRefresh }) {
   function run(mode = "manual") {
     if (active) return active.done;
     clearTimeout(timer);
-    const request = { controller: new AbortController() };
+    const request = { mode, controller: new AbortController() };
     active = request;
     button.setAttribute("aria-busy", "true");
     button.setAttribute("aria-disabled", "true");

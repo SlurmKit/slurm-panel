@@ -3,11 +3,47 @@ import { el } from "./elements.js";
 import { localDateTime, localTimeLabel, timestamp } from "./field-controls.js";
 import { fieldText } from "./table-fields.js";
 import { renderRecord } from "./record-details.js";
+import { autoRefreshDelay } from "./refresh.js";
 import {
-  attemptKey, historyFields, historyFilters, invalidHistoryValue, parseHistoryValues, pastRange, periods, states, supports, validRange,
+  attemptKey, historyFields, historyFilters, invalidHistoryValue, parseHistoryValues, pastRange, periods, rangeBounds,
+  states, supports, validRange,
 } from "../slurm/history.js";
 
 export { historyPath, validRange } from "../slurm/history.js";
+
+export function historyRefreshDelay(toggle, seconds, range) {
+  const reason = pastRange(range) ? t("Past date ranges refresh manually.") : "";
+  return autoRefreshDelay(toggle, seconds, toggle.checked, reason);
+}
+
+// Only a foreground search takes over the refresh control. An aborted read
+// can settle after its replacement, so retire its controls synchronously.
+export function showHistoryProgress({refresh, cancel, status, signal, stop}) {
+  status.textContent = t("Searching job history…");
+  let done = false;
+  const delay = setTimeout(() => {
+    const focused = document.activeElement === refresh;
+    cancel.hidden = false;
+    if (focused) cancel.focus({preventScroll: true});
+  }, 1000);
+  function finish() {
+    if (done) return;
+    done = true;
+    clearTimeout(delay);
+    signal.removeEventListener("abort", finish);
+    const focused = document.activeElement === cancel;
+    cancel.hidden = true;
+    cancel.onclick = null;
+    status.textContent = "";
+    if (focused) refresh.focus({preventScroll: true});
+  }
+  cancel.onclick = () => {
+    stop();
+    status.textContent = t("Search cancelled. Change the criteria or refresh to try again.");
+  };
+  signal.addEventListener("abort", finish, {once: true});
+  return finish;
+}
 
 export function historyAttempts(parent, rows) {
   const records = [...rows].sort((a, b) => (b.time?.submission || 0) - (a.time?.submission || 0));
@@ -35,7 +71,7 @@ export function historyAttempts(parent, rows) {
 }
 
 export function historyControls(parent, op, view, {apply, advanced, enhance, icon, username}) {
-  const range = validRange(view.historyRange ?? "hour");
+  const range = validRange(view.historyRange);
   const filters = historyFilters(op, view.historyFilters);
   const currentUser = view.priorJobUsers && username;
   const label = el("label", t("Time range"), "history-range");
@@ -76,9 +112,9 @@ export function historyControls(parent, op, view, {apply, advanced, enhance, ico
     dates.append(label);
     return input;
   }
-  const now = Math.floor(Date.now() / 1000);
-  const start = dateField("Start time", range.start ?? now - 86400);
-  const end = dateField("End time", range.end ?? now);
+  const bounds = rangeBounds(range, Math.floor(Date.now() / 1000));
+  const start = dateField("Start time", bounds.start);
+  const end = dateField("End time", bounds.end);
   dates.append(el("small", localTimeLabel()));
 
   const common = el("div", null, "history-fields");

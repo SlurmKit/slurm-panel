@@ -6,13 +6,19 @@
 
 On **Home**, choose **Connect to cluster** to get started. After connecting, select a summary card to open the queue, nodes, or partitions. **Refresh** updates the counts. Quick actions depend on the operations available to your identity.
 
-Below **Quick actions**, **Generic resources (GRES)** shows allocations and configured totals across the nodes you can see. Expand a resource such as **GPU** to compare models. **Unallocated** is the difference between configured and allocated counts. Node state, reservations and scheduling rules can still limit what a job can use. A dash indicates an unknown or inapplicable count, including resources configured with [`no_consume`](https://slurm.schedmd.com/gres.html).
+Below **Quick actions**, **Generic resources (GRES)** shows allocations and configured totals across the nodes you can see. Model details start collapsed. Select a resource such as **GPU** to compare models. Refreshing the data keeps your selection open.
+
+**Unallocated** is the difference between configured and allocated counts. Node state, reservations and scheduling rules can still limit what a job can use. A dash indicates an unknown or inapplicable count, including resources configured with [`no_consume`](https://slurm.schedmd.com/gres.html).
 
 Select the gear in the lower-left corner to open Settings (`#/settings`) and change the theme and language. The panel remembers both on this device.
 
 **Refresh** keeps the current data visible while the icon spins. Lists retain their filters, sort order and scroll position. Under **Settings → Data refresh**, change the default interval of 5 seconds or set it to `0` for manual refresh only. Short intervals increase cluster load.
 
-Enable **Compact layout** in Settings to reduce spacing throughout the panel. The preference is saved in this browser.
+Under **Settings → Appearance and language → Layout size**, drag the slider to choose **Small**, **Medium** (default) or **Large**. Use the − and + buttons or the arrow keys to move one step at a time. The panel remembers your choice on this device. If you previously enabled **Compact layout**, the panel starts in **Small**.
+
+On wide screens, select the double arrow to collapse the sidebar to icons. Hover over the icons or use Tab to see the labels without moving the page. Move the pointer away or press Esc to close the menu. Select the double arrow again to keep the sidebar open.
+
+Drag the sidebar divider to resize it. Double-click to reset. With the divider focused, use the arrow keys to resize or Enter to reset.
 
 Enable **Deep translation** to display Slurm API field names in the interface language. Hover over a translated field to see its original key. This option is off by default and uses a local dictionary.
 
@@ -36,8 +42,6 @@ Use the shield icon to check permissions and the pencil to edit a connection. **
 
 Workspace links use `#/clusters/<cluster-id>/keys/<key-id>/<page>`. The IDs are random and local to the browser profile. A bookmarked link can reopen a saved connection after verification. An address-only record requires you to enter a token. The URL never includes the JWT.
 
-Drag the sidebar divider to resize it. Double-click to reset. With the divider focused, use the arrow keys to resize or Enter to reset.
-
 Opening the home page automatically signs in with the last account used, or the only saved account, when its token is remembered. Disconnecting pauses automatic sign-in until the next manual login.
 
 ## API versions
@@ -55,7 +59,8 @@ Navigation and form fields reflect the operations and schemas exposed by the con
 
 ## Inspect jobs and resources
 
-- In **Job queue** or **Job history**, turn on **Only my jobs** next to **Refresh** to see jobs owned by your Slurm username. The queue counts follow this choice. History keeps the selected time range. Other filters still apply. Turn the switch off to restore your previous **User** selection. The panel remembers each page's setting separately for each connection.
+- **Job queue** starts with **Auto-refresh** on. Turn it off to pause updates for this connection. **Refresh** still loads the latest queue once. A global refresh interval of `0` temporarily disables the switch without changing your preference.
+- In **Job queue** or **Job history**, turn on **Only my jobs**. A **User** filter chip shows your Slurm username. The queue counts update and history keeps the selected time range. Remove the chip or turn the switch off to restore the previous user selection. Other filters stay in effect. The panel remembers each page's setting separately for each connection.
 - Open **Job details** for a pending job to see its [Slurm reason code](https://slurm.schedmd.com/job_reason_codes.html) and an explanation when available. Compare requested and allocated resources side by side.
 - Open **Job history** to [search accounting records](#search-job-history) by time, user, job ID or outcome.
 - Filter **Compute nodes** to recalculate CPU and memory totals for the matching nodes. CPU allocation uses effective CPUs when every matching node reports the value. Otherwise the label shows total CPUs. Node details distinguish scheduler allocations from OS free memory.
@@ -63,14 +68,16 @@ Navigation and form fields reflect the operations and schemas exposed by the con
 
 ## Search job history
 
-On clusters that support time filters, a new connection starts with **Last hour**. The panel remembers your range and query for each connection. **Cluster default** uses the accounting service's own time window, which can return a large result.
+**Job history** loads once when you open it. **Auto-refresh** starts paused on each visit. Turn it on to use the interval in **Settings → Data refresh**. Changing filters keeps your choice. Pause it to stop background requests or use **Refresh** to update the results once. A zero interval or a custom range that has already ended allows manual refresh only.
 
-1. Open **Search job history** before widening the time range. Choose a preset or set both endpoints in local time. A relative window moves on refresh. A custom window that has already ended refreshes only when you select **Refresh**.
+On clusters that support time filters, a new connection starts with **Last 48 hours**. The panel remembers your range and query for each connection. **Cluster default** uses the accounting service's own time window, which can return a large result.
+
+1. Open **Search job history** before widening the time range. Choose a preset or set both endpoints in local time. A relative window moves on refresh.
 2. For example, to investigate failed jobs, choose **Last 7 days**, enter a user or partition and select **Failed** and **Out of memory**. For a known job, enter a job ID or an array task such as `123_4`. Separate multiple values with commas. Values in one field are alternatives. Different fields must all match.
 3. Select **Apply**. The panel sends supported filters to Slurm and checks the returned records, including exit codes. The search box and column filters narrow the current result further. Remove a query chip to drop a condition, or use **Clear query** to keep the time range and remove the query filters. **API parameters** opens the full query form.
 4. Open a row to inspect its steps, timing and exit status. If a job was requeued, **Job record** selects the matching submission. Switch between records to compare attempts.
 
-The panel reuses a list for up to five seconds when you return to it within the same connection. Manual refresh always requests fresh data. For a slow query, use **Cancel search** and try a shorter interval or a specific job ID.
+The panel reuses a list for up to five seconds when you return to it within the same connection. Manual refresh always requests fresh data. If your search takes longer than a second, **Refresh** changes to **Cancel** (× on narrow screens). Cancel the search to try a shorter interval or a specific job ID.
 
 ## Edit a partition
 
@@ -100,7 +107,7 @@ Slurm uses the same endpoint for creation and editing. When the list endpoint is
 
 | Parameter | Purpose |
 | --- | --- |
-| `endpoint` | API address. Overrides the stored address and launch preset. |
+| `endpoint` | Prefills the API address. The panel removes this parameter after a successful login. |
 | `version` | `auto` or an explicit API version. |
 | `page` | Resource page to open after connecting. |
 | `embed` | Set to `1` to hide the breadcrumb. |

@@ -38,7 +38,7 @@ npx wrangler deploy
 
 部署前请核对账号和 Worker 名称。如果当前账号中已有其他应用占用该名称，先修改 `wrangler.jsonc` 中的 `name`。使用命令行手动部署时，更新本地代码后重新执行部署命令即可升级。
 
-[构建脚本](../../scripts/build-workers.mjs)会重新生成 `dist/workers/`，其中包含界面文件、[响应头配置](../../deploy/cloudflare/_headers)和静态的 `/settings` 响应。版本号取自 `VERSION`，`forwarding` 固定为 `false`。构建无需安装 Go，也不需要配置 Worker 密钥或 Slurm 令牌。
+[构建脚本](../../scripts/build-workers.mjs)会重新生成 `dist/workers/`，其中包含界面文件、[响应头配置](../../deploy/cloudflare/_headers)和静态的 `/settings` 响应。版本号取自 `VERSION`，`forwarding` 固定为 `false`。Wrangler 通过 `npx` 调用固定版本的 [esbuild](https://esbuild.github.io/)，将面板模块合并为一个入口脚本。首次构建需要访问 npm 软件源，无需安装 Go，也不需要配置 Worker 密钥或 Slurm 令牌。
 
 ## 配置 API 网关
 

@@ -38,7 +38,7 @@ npx wrangler deploy
 
 Check the account and Worker name before deploying. If that name is already in use by another application, change `name` in `wrangler.jsonc`. For a manual deployment, repeat the deploy command after updating your checkout.
 
-[The build script](../scripts/build-workers.mjs) recreates `dist/workers/` with the UI files, [response headers](../deploy/cloudflare/_headers) and a static `/settings` response. The response reads its version from `VERSION` and sets `forwarding` to `false`. No Go installation, Worker secrets or Slurm tokens are required to build the site.
+[The build script](../scripts/build-workers.mjs) recreates `dist/workers/` with the UI files, [response headers](../deploy/cloudflare/_headers) and a static `/settings` response. The response reads its version from `VERSION` and sets `forwarding` to `false`. Wrangler uses `npx` to run a pinned version of [esbuild](https://esbuild.github.io/) and bundle the dashboard into a single entry script. The first build needs npm registry access. No Go installation, Worker secrets or Slurm tokens are required.
 
 ## Connect the API gateway
 

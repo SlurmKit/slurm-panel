@@ -64,7 +64,7 @@ function resourceGroup(table, group, expanded) {
       button.setAttribute("aria-expanded", String(open));
       for (const model of models) model.tr.hidden = !open;
     }
-    toggle(expanded.get(name) ?? types.length <= 3);
+    toggle(expanded.get(name) ?? false);
     button.onclick = () => {
       const open = button.getAttribute("aria-expanded") !== "true";
       expanded.set(name, open);

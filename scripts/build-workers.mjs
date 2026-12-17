@@ -1,3 +1,4 @@
+import { execSync } from "node:child_process";
 import { copyFileSync, globSync, lstatSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
@@ -22,3 +23,14 @@ for (const file of files) {
 
 copyFileSync("deploy/cloudflare/_headers", join(output, "_headers"));
 writeFileSync(join(output, "settings"), JSON.stringify({ version, forwarding: false }) + "\n");
+
+if (process.argv.includes("--bundle")) {
+  // Keep the early fragment reader as a single shared module so it consumes the JWT only once.
+  // Older tabs can still request the individual modules they started loading before a deploy.
+  execSync([
+    "npx --yes esbuild@0.28.2 packages/ui/app.js",
+    "--bundle --format=esm --target=es2022 --minify --charset=utf8",
+    "--external:./components/connection-link.js --external:/wails/runtime.js",
+    "--outfile=dist/workers/app.js",
+  ].join(" "), { stdio: "inherit" });
+}

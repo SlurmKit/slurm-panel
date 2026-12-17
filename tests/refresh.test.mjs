@@ -1,6 +1,25 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { bindRefresh, sameData } from '../packages/ui/components/refresh.js';
+import { autoRefreshDelay, bindRefresh, sameData } from '../packages/ui/components/refresh.js';
+
+test('queue polling respects both the connection preference and the global interval', () => {
+  const toggle = {checked: false, parentElement: {}};
+  assert.equal(autoRefreshDelay(toggle, 5, true), 5000);
+  assert.ok(toggle.checked && !toggle.disabled);
+  assert.match(toggle.parentElement.title, /Pause auto-refresh.*5 s/);
+  assert.equal(autoRefreshDelay(toggle, 0, true), 0);
+  assert.ok(!toggle.checked && toggle.disabled);
+  assert.match(toggle.ariaDescription, /Settings/);
+  assert.equal(autoRefreshDelay(toggle, 12, true), 12000);
+  assert.ok(toggle.checked && !toggle.disabled);
+  assert.equal(toggle.ariaDescription, null);
+  assert.equal(autoRefreshDelay(toggle, 12, false), 0);
+  assert.match(toggle.parentElement.title, /Start auto-refresh.*12 s/);
+  assert.ok(!toggle.checked && !toggle.disabled);
+  assert.equal(autoRefreshDelay(toggle, 0, false), 0);
+  assert.equal(autoRefreshDelay(toggle, 5, false), 0);
+  assert.ok(!toggle.checked && !toggle.disabled);
+});
 
 function setup(t, { delay = 0, reduced = false } = {}) {
   t.mock.timers.enable({ apis: ['setTimeout'] });
@@ -97,6 +116,49 @@ test('switching pages invalidates a slow response without stopping the next refr
   requests[1].resolve();
   await current;
   assert.equal(attrs.size, 0);
+});
+
+test('pausing retires an in-flight poll and an old response cannot replace a resumed read', async t => {
+  const { page, requests, attrs, refresh, spinning } = setup(t, { delay: 5000 });
+  refresh.schedule();
+  t.mock.timers.tick(5000);
+  const poll = requests[0];
+  assert.equal(poll.mode, 'auto');
+  page.delay = 0;
+  refresh.schedule();
+  assert.ok(poll.signal.aborted && poll.stale());
+  assert.equal(attrs.size, 0);
+  assert.ok(!spinning());
+  t.mock.timers.tick(15000);
+  assert.equal(requests.length, 1);
+  page.delay = 5000;
+  refresh.schedule();
+  t.mock.timers.tick(5000);
+  const next = requests[1];
+  poll.resolve();
+  await Promise.resolve();
+  assert.ok(!next.stale() && !next.signal.aborted);
+  assert.equal(attrs.get('aria-busy'), 'true');
+  next.resolve();
+  await Promise.resolve();
+  assert.equal(attrs.size, 0);
+});
+
+test('pausing polling leaves manual refresh and initial searches in flight', async t => {
+  const { page, requests, attrs, refresh } = setup(t);
+  for (const mode of ['manual', 'initial']) {
+    page.delay = 5000;
+    const result = refresh.run(mode);
+    const request = requests.at(-1);
+    page.delay = 0;
+    refresh.schedule();
+    assert.ok(!request.signal.aborted && !request.stale());
+    assert.equal(attrs.get('aria-busy'), 'true');
+    request.resolve();
+    await result;
+    t.mock.timers.tick(15000);
+    assert.equal(requests.at(-1), request);
+  }
 });
 
 test('reduced motion and a failed read leave the button ready to retry', async t => {

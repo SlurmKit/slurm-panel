@@ -63,8 +63,12 @@ export function createTableView(defaults, storageKey, username) {
   if (!storageKey) return view;
   // Controller jobs and accounting records name the same owner differently.
   const history = storageKey.endsWith(".history/jobs");
+  const queue = storageKey.endsWith(".jobs");
   if (history) view.jobOwnerKey = "user";
-  else if (storageKey.endsWith(".jobs")) view.jobOwnerKey = "user_name";
+  else if (queue) {
+    view.jobOwnerKey = "user_name";
+    view.autoRefresh = true;
+  }
   try {
     const saved = JSON.parse(localStorage.getItem(storageKey));
     if (!saved) return view;
@@ -78,6 +82,7 @@ export function createTableView(defaults, storageKey, username) {
       }
     }
     if (saved.myJobsOnly === true) setOnlyMyJobs(view, username, true);
+    if (queue && saved.autoRefresh === false) view.autoRefresh = false;
     if (typeof saved.sort === "string") view.sort = saved.sort;
     if (saved.direction === -1) view.direction = -1;
     if ([25, 50, 100].includes(saved.pageSize)) view.pageSize = saved.pageSize;
@@ -104,6 +109,7 @@ export function saveTableView(view) {
       stableFilters: true,
       filters,
       myJobsOnly: view.priorJobUsers ? true : undefined,
+      autoRefresh: view.autoRefresh,
       sort: view.sort,
       direction: view.direction,
       pageSize: view.pageSize,

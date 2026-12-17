@@ -89,6 +89,30 @@ function mockPreferences(t) {
   return storage;
 }
 
+test('queue polling persists per connection and never enables history polling', t => {
+  const storage = mockPreferences(t);
+  const open = (key = 'first.jobs') => createTableView(['job_id'], key, 'alice');
+  assert.equal(open().autoRefresh, true);
+  storage.set('first.jobs', JSON.stringify({filters: {partition: ['gpu']}}));
+  const view = open();
+  assert.equal(view.autoRefresh, true);
+  view.autoRefresh = false;
+  saveTableView(view);
+  assert.equal(open().autoRefresh, false);
+  assert.deepEqual(open().filters.get('partition'), ['gpu']);
+  assert.equal(open('second.jobs').autoRefresh, true);
+  clearTableFilters(view);
+  saveTableView(view);
+  assert.equal(open().autoRefresh, false);
+  view.autoRefresh = true;
+  saveTableView(view);
+  assert.equal(open().autoRefresh, true);
+  for (const key of ['first.history/jobs', 'first.nodes']) {
+    storage.set(key, JSON.stringify({autoRefresh: true}));
+    assert.equal(open(key).autoRefresh, undefined);
+  }
+});
+
 test('queue scope survives reload per credential and restores the previous user selection', async t => {
   const storage = mockPreferences(t);
   const profile = {endpoint: 'https://a.example', cluster: 'a', token: 'first', key: 'one'};

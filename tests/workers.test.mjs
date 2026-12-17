@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 
-test("Workers serves the embedded UI and static settings from a clean output directory", t => {
+test("Workers stages only embedded UI files and static settings before bundling", t => {
   const root = mkdtempSync(join(tmpdir(), "slurm-panel-workers-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const config = JSON.parse(readFileSync(new URL("../wrangler.jsonc", import.meta.url)));
@@ -20,8 +20,10 @@ test("Workers serves the embedded UI and static settings from a clean output dir
   mkdirSync(output, { recursive: true });
   writeFileSync(join(output, "obsolete.js"), "stale");
 
-  const [node, script] = config.build.command.split(" ");
+  // Check the complete input file set without downloading the CLI during unit tests.
+  const [node, script, mode] = config.build.command.split(" ");
   assert.equal(node, "node");
+  assert.equal(mode, "--bundle");
   execFileSync(process.execPath, [script], { cwd: root });
 
   const embed = readFileSync(join(source, "assets.go"), "utf8").match(/^\/\/go:embed (.+)$/m);

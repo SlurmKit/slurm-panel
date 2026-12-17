@@ -1,15 +1,17 @@
 import { scalar } from "../components/table-fields.js";
 
+const defaultRange = "48h";
 export const periods = new Map([
   ["quarter", ["Last 15 minutes", 900]],
   ["hour", ["Last hour", 3600]],
   ["six", ["Last 6 hours", 21600]],
   ["day", ["Last 24 hours", 86400]],
+  ["48h", ["Last 48 hours", 172800]],
   ["week", ["Last 7 days", 604800]],
   ["default", ["Cluster default", 0]],
 ]);
 
-export function validRange(range) {
+export function validRange(range = defaultRange) {
   if (periods.has(range)) return range;
   if (Number.isSafeInteger(range?.start) && Number.isSafeInteger(range?.end) &&
       range.start >= 0 && range.start < range.end && range.end < 253402300800) {
@@ -27,9 +29,15 @@ export function attemptKey(row) {
   return JSON.stringify([row.cluster, row.job_id, row.time?.submission, scalar(row.array?.task_id)]);
 }
 
+export function rangeBounds(range, now) {
+  if (typeof range === "object") return range;
+  const seconds = periods.get(range)[1] || periods.get(defaultRange)[1];
+  return {start: now - seconds, end: now};
+}
+
 function rangeParams(range, now) {
   if (range === "default") return new URLSearchParams();
-  const {start, end} = typeof range === "object" ? range : {start: now - periods.get(range)[1], end: now};
+  const {start, end} = rangeBounds(range, now);
   return new URLSearchParams({start_time: start, end_time: end});
 }
 
@@ -84,7 +92,7 @@ export function historyFilters(op, saved) {
 }
 
 export function historyQuery(op, view, {username, details, qos = [], now = Math.floor(Date.now() / 1000)}) {
-  const range = validRange(view.historyRange ?? "hour");
+  const range = validRange(view.historyRange);
   const filters = historyFilters(op, view.historyFilters);
   const mine = Boolean(username && view.priorJobUsers && supports(op, "users"));
   if (mine) filters.users = [username];

@@ -2,7 +2,7 @@ import { reviewChanges, reviewRequest } from "./components/confirmation.js";
 import { el } from "./components/elements.js";
 import { listPrefix } from "./components/field-controls.js";
 import { bindTokenInput } from "./components/token-input.js";
-import { takeConnectionLink } from "./components/connection-link.js";
+import { removeEndpoint, takeConnectionLink } from "./components/connection-link.js";
 import { nodeAllocation, renderRecord, stateBadge } from "./components/record-details.js";
 import { associationQos } from "./components/association-qos.js";
 import {
@@ -18,12 +18,13 @@ import { partitionEditor } from "./components/partition.js";
 import { resourcePath, validateRequest } from "./slurm/validation.js";
 import { reasonHint, requestHint, warningMessages } from "./slurm/diagnostics.js";
 import { renderHome } from "./components/home.js";
-import { bindRefresh, sameData } from "./components/refresh.js";
-import { historyAttempts, historyControls } from "./components/job-history.js";
-import { attemptKey, filterHistory, historyQuery, pastRange } from "./slurm/history.js";
+import { autoRefreshDelay, bindRefresh, sameData } from "./components/refresh.js";
+import { historyAttempts, historyControls, historyRefreshDelay, showHistoryProgress } from "./components/job-history.js";
+import { attemptKey, filterHistory, historyQuery } from "./slurm/history.js";
 import { renderProfileList } from "./components/profile-list.js";
 import { bodyEditor, formLabel } from "./components/form.js";
 import { setupSidebar, revealCurrentNav } from "./components/sidebar.js";
+import { bindLayoutSize } from "./components/layout-size.js";
 import { identify, migrateProfile, profiles, readRoute, routeHash, sameProfile, saveProfile } from "./components/connections.js";
 import { apiField, deepTranslation, language, setDeepTranslation, setLanguage, t } from "./i18n/index.js";
 import { inspectAccess, visibleOperation } from "./slurm/access.js";
@@ -154,12 +155,28 @@ function preference(key, fallback) {
     return fallback;
   }
 }
+function savePreference(key, value) {
+  try {
+    localStorage.setItem("slurm-panel." + key, value);
+  } catch {
+    // Keep the preference in this session.
+  }
+}
 setLanguage(preference("language", "en"));
+const showLayoutSize = bindLayoutSize(
+  $(".layout-setting"), document.documentElement.dataset.layoutSize,
+  size => {
+    document.documentElement.dataset.layoutSize = size;
+    savePreference("layoutSize", size);
+    scheduleColumnLayout();
+  },
+);
 function applyPreferences() {
   document.documentElement.lang = language;
   $("#language").value = language;
   document.title = "Slurm Panel · " + t("Cluster management");
   for (const node of $$("[data-text]")) node.textContent = t(node.dataset.text);
+  showLayoutSize();
   for (const attr of ["aria-label", "placeholder", "title"])
     for (const node of $$("[data-" + attr + "]"))
       node.setAttribute(attr, t(node.getAttribute("data-" + attr)));
@@ -188,24 +205,14 @@ function applyPreferences() {
 $("#theme").value = document.documentElement.dataset.theme || "system";
 setDeepTranslation(preference("deepTranslation", "false") === "true");
 $("#deepTranslation").checked = deepTranslation;
-$("#compactLayout").checked = preference("compactLayout", "false") === "true";
-document.documentElement.classList.toggle("compact", $("#compactLayout").checked);
-for (const key of ["theme", "language", "deepTranslation", "compactLayout"]) {
+for (const key of ["theme", "language", "deepTranslation"]) {
   $("#" + key).onchange = (event) => {
     const value = event.target.type === "checkbox" ? event.target.checked : event.target.value;
-    try {
-      localStorage.setItem("slurm-panel." + key, value);
-    } catch {
-      /* Session-only preferences. */
-    }
+    savePreference(key, value);
     if (key === "language") {
       setLanguage(value);
       applyPreferences();
     } else if (key === "deepTranslation") setDeepTranslation(value);
-    else if (key === "compactLayout") {
-      document.documentElement.classList.toggle("compact", value);
-      scheduleColumnLayout();
-    }
   };
 }
 const link = new URLSearchParams(location.search);
@@ -660,6 +667,7 @@ async function checkConnection(login, resumePage = null, restored = null) {
     connection = target;
     addEndpointChoice(endpoint);
     applyAccess(doc, ops, target.access);
+    removeEndpoint(window);
     const storageMessage = restored ? "" : rememberConnection(target);
     if (!restored || !preference("lastLogin", "")) markLastLogin(target.key);
     autofilledFor = "";
@@ -961,16 +969,38 @@ function showHome(stale, signal) {
 }
 
 const intervalInput = $("#refreshInterval");
+const jobAuto = $("#jobAutoRefresh");
 const savedInterval = Number(preference("refreshInterval", "5"));
 let refreshSeconds = Number.isInteger(savedInterval) && savedInterval >= 0 && savedInterval <= 2147483 ? savedInterval : 5;
+function refreshDelay() {
+  if (!connection || $("#refresh").hidden) return 0;
+  if (current === "jobs")
+    return autoRefreshDelay(jobAuto, refreshSeconds, mainView().autoRefresh);
+  if (current === "history")
+    return historyRefreshDelay(jobAuto, refreshSeconds, listViews.get("history/jobs")?.historyRange);
+  return refreshSeconds * 1000;
+}
+function showJobRefresh() {
+  jobAuto.setAttribute("aria-controls", current === "jobs" ? "metrics summaryTable" : "resourceResult");
+  $("#jobRefresh").hidden = false;
+  refreshDelay();
+}
 const refresh = bindRefresh($("#refresh"), {
-  interval: () => connection && !$("#refresh").hidden ? refreshSeconds * 1000 : 0,
+  interval: refreshDelay,
   canRefresh,
   async load(mode, stale, signal) {
     if (current === "home") return mode === "initial" ? showHome(stale, signal) : refreshHome(stale, mode, signal);
     await loadPage(current, mode, stale, signal);
   },
 });
+jobAuto.onchange = () => {
+  if (current === "jobs") {
+    const view = mainView();
+    view.autoRefresh = jobAuto.checked;
+    saveTableView(view);
+  }
+  refresh.schedule();
+};
 intervalInput.value = refreshSeconds;
 intervalInput.max = 2147483;
 intervalInput.onchange = () => {
@@ -979,16 +1009,11 @@ intervalInput.onchange = () => {
     return;
   }
   refreshSeconds = intervalInput.valueAsNumber;
-  try {
-    localStorage.setItem("slurm-panel.refreshInterval", String(refreshSeconds));
-  } catch {
-    // Keep the preference in this session.
-  }
+  savePreference("refreshInterval", refreshSeconds);
   refresh.schedule();
 };
 function canRefresh() {
-  if (current === "history" && (pastRange(listViews.get("history/jobs")?.historyRange) ||
-      (!resourceContent && $("#message").dataset.tone === "error"))) return false;
+  if ((current === "jobs" || current === "history") && !refreshDelay()) return false;
   return connection && !document.hidden && !$("#panel").hidden && !$("#refresh").hidden &&
     $("#preferences").hidden && $("#connect").hidden && $("#detailLookup").hidden &&
     !$("dialog[open], .list-toggle[aria-expanded=true], #resourceResult tr:not([hidden]) > .record-detail") &&
@@ -1013,6 +1038,9 @@ async function navigate(page, mode = "push") {
   }
   const pageChanged = current !== page;
   current = page;
+  // Queue polling is saved per connection. History polling is opt-in for each visit.
+  if (page === "history" && (pageChanged || mode !== "replace")) jobAuto.checked = false;
+  $("#jobRefresh").hidden = true;
   $("#search").value=columns[page]?mainView().search:"";
   $("#queueTools").hidden = !columns[page];
   bindJobOwner();
@@ -1020,6 +1048,7 @@ async function navigate(page, mode = "push") {
   $("#detailLookup").hidden = true;
   if (connection) saveSession();
   message("");
+  $("#historyStatus").textContent = "";
   $("#panel").hidden = false;
   $("#taskDialog").close();
   selected = null;
@@ -1097,19 +1126,19 @@ async function loadPage(page, mode, stale, signal) {
     $("#refresh").hidden = !primary;
     if (primary) {
       const view = historyView(primary);
-      let delay;
+      if (initial && page === "history") showJobRefresh();
+      let finishSearch;
       if (view && mode !== "auto") {
-        delay = setTimeout(() => {
-          if (stale()) return;
-          message(t("Searching job history…"));
-          const cancel = actionButton("Cancel search", () => {
+        message("");
+        finishSearch = showHistoryProgress({
+          refresh: $("#refresh"), cancel: $("#cancelSearch"), status: $("#historyStatus"), signal,
+          stop() {
+            jobAuto.checked = false;
             refresh.reset();
-            message(t("Search cancelled. Change the criteria or refresh to try again."));
-          });
-          $("#message").append(cancel);
-        }, 1000);
-      }
-      if (initial) message(t("Loading…"));
+            refreshDelay();
+          },
+        });
+      } else if (initial) message(t("Loading…"));
       try {
         if (initial && view) bindJobOwner(view);
         let query;
@@ -1135,17 +1164,19 @@ async function loadPage(page, mode, stale, signal) {
         }
       } catch (e) {
         if (!stale()) {
+          if (page === "history" && !resourceContent) jobAuto.checked = false;
           const slow = view && (e.name === "TimeoutError" || [200, 502, 504].includes(e.status));
           message(slow ? e.message + "\n" + t("Try a shorter time range or enter a job ID.") : e.message, "error");
         }
       } finally {
-        clearTimeout(delay);
+        finishSearch?.();
       }
     }
     return;
   }
   $("#refresh").hidden = false;
   if (initial) {
+    if (page === "jobs") showJobRefresh();
     drawMainTools();
     render();
     message(t("Loading…"));
@@ -1219,20 +1250,19 @@ function bindJobOwner(view, commit) {
   toggle.setAttribute("aria-controls", current === "jobs" ? "metrics summaryTable" : "resourceResult");
   toggle.checked = onlyMyJobs(view, username);
   if (current === "history") syncHistoryOwner?.();
-  toggle.onchange = () => {
-    setOnlyMyJobs(view, username, toggle.checked);
-    if (current === "history") {
-      // An unscoped result can be narrowed instantly. Widening a server-side
-      // search must first load the other users' records.
-      if (!commit || loadedHistory?.mine || view.historyFilters?.users || $("#refresh").hasAttribute("aria-busy")) {
-        saveTableView(view);
-        navigate("history", "replace");
-        return;
-      }
-    }
-    if (commit) commit();
-    else saveTableView(view);
-  };
+  toggle.onchange = () => changeJobOwner(view, toggle.checked, commit);
+}
+function changeJobOwner(view, enabled, commit) {
+  setOnlyMyJobs(view, connection.access.username, enabled);
+  // Widening a server-side history query must reload the other users' records.
+  if (current === "history" && (!commit || loadedHistory?.mine || view.historyFilters?.users ||
+      $("#refresh").hasAttribute("aria-busy"))) {
+    saveTableView(view);
+    navigate("history", "replace");
+    return;
+  }
+  if (commit) commit();
+  else saveTableView(view);
 }
 const jobColumns = [
   ["job_id", "Job ID"], ["name", "Name"], ["user_name", "User"], ["account", "Account"],
@@ -1269,10 +1299,6 @@ function jobText(row, key) {
 }
 function optionLabel(key, value) {
   return value === unspecified ? t("Unspecified") : filterLabel(filterText(key, value, language));
-}
-// The switch already shows this filter. Keep its column indicator compact.
-function hasFilterShortcut(view, key) {
-  return key === view.jobOwnerKey && view.priorJobUsers !== undefined;
 }
 function sortList(rows, view, valueOf) {
   if (!view.sort) return rows;
@@ -1443,8 +1469,7 @@ function columnFilter(title, key, filters) {
   button.replaceChildren(uiIcon("filter"));
   if (values.length) {
     button.classList.add("customized");
-    if (!hasFilterShortcut(filters.view, key))
-      button.append(el("span", values.length > 1 ? `${values[0]} +${values.length - 1}` : values[0]));
+    button.append(el("span", values.length > 1 ? `${values[0]} +${values.length - 1}` : values[0]));
   }
   function apply(next) {
     const table = host.closest("table");
@@ -1565,14 +1590,18 @@ function listTools(filters, choices, fields, view, valueOf, refresh, resetSearch
   const queue = titles.has("queue_id");
   function updateFilters() {
     if (view.jobOwnerKey) bindJobOwner(view, commit);
-    const active = [...view.filters].filter(([key]) => !hasFilterShortcut(view, key));
-    count.textContent = active.length || "";
-    filterButton.classList.toggle("customized", active.length > 0);
+    count.textContent = view.filters.size || "";
+    filterButton.classList.toggle("customized", view.filters.size > 0);
     chips.replaceChildren();
-    for (const [key, values] of active) {
+    for (const [key, values] of view.filters) {
       for (const value of values) {
         const label = t(titles.get(key) ?? key) + " · " + optionLabel(key, value);
         const chip = actionButton("Remove", () => {
+          if (key === view.jobOwnerKey && view.priorJobUsers) {
+            changeJobOwner(view, false, commit);
+            $("#myJobsOnly").focus({preventScroll: true});
+            return;
+          }
           apply(key, values.filter(item => item !== value));
           filterButton.focus({preventScroll: true});
         });
@@ -1912,6 +1941,7 @@ function restoreDetailPage(route) {
 window.addEventListener("hashchange", handleConnectionLink);
 window.addEventListener("popstate", async () => {
   if (handleConnectionLink()) return;
+  if (connection) removeEndpoint(window);
   if (location.hash === "#/settings") return openSettings(false);
   if (location.hash === "#/profiles") return openProfiles(false);
   if (location.hash === "#/home" || !location.hash) return navigate("home", "replace");
