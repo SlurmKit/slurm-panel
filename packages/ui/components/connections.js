@@ -86,7 +86,7 @@ export function readRoute(hash, pages) {
     } catch {
       return null;
     }
-    if (!route.id || !["job", "node", "cluster", "qos"].includes(parts[6])) return null;
+    if (!route.id || !["job", "node", "cluster", "qos", "account", "user"].includes(parts[6])) return null;
     route.resource = parts[6];
   }
   return route;

@@ -1571,14 +1571,19 @@ const jobDetail = { resource: "job", parameter: "job_id", title: "Job details", 
 const nodeDetail = { resource: "node", parameter: "node_name", title: "Node details", field: "Node" };
 const clusterDetail = { resource: "cluster", parameter: "cluster_name", title: "Cluster details", field: "Cluster" };
 const qosDetail = { resource: "qos", parameter: "qos", title: "QoS details", field: "QoS" };
+const accountDetail = { resource: "account", parameter: "account_name", title: "Account details", field: "Account" };
+const userDetail = { resource: "user", parameter: "user_name", title: "User details", field: "User" };
 function detailConfig() {
+  if (current === "accounts") return accountDetail;
+  if (current === "users") return userDetail;
   if (current === "qos") return qosDetail;
   if (current === "clusters") return clusterDetail;
   return current === "nodes" ? nodeDetail : jobDetail;
 }
 function isPageDetail(op) {
   if (current === "qos") return op.method === "GET" && /^slurmdb\/qos\/\{[^}]+\}$/.test(resourcePath(op));
-  if (!["jobs", "history", "nodes", "clusters"].includes(current) || op.method !== "GET") return false;
+  if (current === "users" && resourcePath(op) === "slurmdb/user/{name}") return op.method === "GET";
+  if (!["jobs", "history", "nodes", "clusters", "accounts", "users"].includes(current) || op.method !== "GET") return false;
   const { resource, parameter } = detailConfig();
   return op.path.replace(/\/$/, "").endsWith("/" + resource + "/{" + parameter + "}");
 }
@@ -1598,6 +1603,15 @@ async function loadPageDetail(container, op, id, query = "") {
   try {
     if (!id?.trim() || [".", ".."].includes(id) || id.includes("/")) throw Error(t("Invalid path parameter"));
     const listOnly = current === "qos" && !op.path.includes("{");
+    if (current === "accounts" || current === "users") {
+      const params = new URLSearchParams(query);
+      for (const param of op.params.map(p => resolve(p))) {
+        if (param.in === "query" && ["with_assocs", "with_coords", "with_wckeys"].includes(param.name) && !params.has(param.name)) {
+          params.set(param.name, "true");
+        }
+      }
+      query = params.size ? "?" + params : "";
+    }
     const result = await read(op.path.replace(/\{[^}]+\}/, encodeURIComponent(id)) + query);
     if (listOnly) result.qos = (result.qos || []).filter(item => item.name === id);
     if (!view.isConnected) return;
@@ -1849,7 +1863,8 @@ function rowActions(row, td) {
         : "name";
     const path = group + "/{" + key + "}";
     const params = { [key]: row.name };
-    addLink(td, "Record details", "GET", "slurmdb", path, params);
+    const detail = operations.find(isPageDetail);
+    if (detail) td.append(recordDetailButton(detail, row.name));
     const item = account
       ? {
           name: row.name,
@@ -2806,10 +2821,10 @@ function showResult(target, result, recordDetails = false, operation) {
       }
       return;
     }
-    if (recordDetails && depth === 0 && ["jobs", "nodes", "clusters", "qos"].includes(key) && Array.isArray(value)) {
+    if (recordDetails && depth === 0 && ["jobs", "nodes", "clusters", "qos", "accounts", "users"].includes(key) && Array.isArray(value)) {
       if (!value.length) parent.append(el("p", t("No records returned")));
       for (const item of value) {
-        const label = key === "jobs" ? t("Job ID") + " " + item.job_id : t(key === "qos" ? "QoS" : key === "clusters" ? "Cluster" : "Node") + " " + item.name;
+        const label = t(detailConfig().field) + " " + (key === "jobs" ? item.job_id : item.name);
         display(parent, label, item, 0, false);
       }
       return;

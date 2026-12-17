@@ -300,6 +300,8 @@ export default {
   "Node update": "节点更新",
   "Update partitions": "分区更新",
   "Record details": "记录详情",
+  "Account details": "账户详情",
+  "User details": "用户详情",
   "Job details": "作业详情",
   "Node details": "节点详情",
   "QoS details": "服务质量详情",

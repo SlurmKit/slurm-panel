@@ -27,12 +27,12 @@ PANEL_IMAGE=slurm-panel:local docker compose up -d
 
 ## Portainer
 
-在 **Stacks** 中新建 Stack，或在现有 Stack 的 **Editor** 中更新 Compose 配置。以下示例使用 [v0.2.2](https://github.com/SlurmKit/slurm-panel/releases/tag/v0.2.2) 的 Linux/amd64 镜像并对外发布 8765 端口。
+在 **Stacks** 中新建 Stack，或在现有 Stack 的 **Editor** 中更新 Compose 配置。以下示例使用 [v0.2.3](https://github.com/SlurmKit/slurm-panel/releases/tag/v0.2.3) 的 Linux/amd64 镜像并对外发布 8765 端口。
 
 ```yaml
 services:
   slurm-panel:
-    image: ghcr.io/slurmkit/slurm-panel:0.2.2
+    image: ghcr.io/slurmkit/slurm-panel:0.2.3
     platform: linux/amd64
     ports:
       - "8765:8765"
@@ -45,12 +45,12 @@ services:
 
 ## 离线安装
 
-从相应的 [GitHub Release](https://github.com/SlurmKit/slurm-panel/releases) 下载同一版本的镜像压缩包和 `.sha256` 文件，放在同一目录。以下以 v0.2.2 为例。
+从相应的 [GitHub Release](https://github.com/SlurmKit/slurm-panel/releases) 下载同一版本的镜像压缩包和 `.sha256` 文件，放在同一目录。以下以 v0.2.3 为例。
 
 ```bash
-sha256sum -c slurm-panel-v0.2.2-linux-amd64.tar.gz.sha256
-docker load -i slurm-panel-v0.2.2-linux-amd64.tar.gz
-docker run --rm -p 127.0.0.1:8765:8765 ghcr.io/slurmkit/slurm-panel:0.2.2
+sha256sum -c slurm-panel-v0.2.3-linux-amd64.tar.gz.sha256
+docker load -i slurm-panel-v0.2.3-linux-amd64.tar.gz
+docker run --rm -p 127.0.0.1:8765:8765 ghcr.io/slurmkit/slurm-panel:0.2.3
 ```
 
 ## 静态托管与嵌入
