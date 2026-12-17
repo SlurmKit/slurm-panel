@@ -42,6 +42,7 @@ export function bindRefresh(button, { load, interval, canRefresh }) {
 
   function reset() {
     clearTimeout(timer);
+    active?.controller.abort();
     finish();
     icon.classList.remove("spinning");
   }
@@ -49,14 +50,14 @@ export function bindRefresh(button, { load, interval, canRefresh }) {
   function run(mode = "manual") {
     if (active) return active.done;
     clearTimeout(timer);
-    const request = {};
+    const request = { controller: new AbortController() };
     active = request;
     button.setAttribute("aria-busy", "true");
     button.setAttribute("aria-disabled", "true");
     if (mode !== "initial" && !matchMedia("(prefers-reduced-motion: reduce)").matches)
       icon.classList.add("spinning");
     const stale = () => active !== request || (mode === "auto" && !canRefresh());
-    request.done = load(mode, stale).finally(() => {
+    request.done = load(mode, stale, request.controller.signal).finally(() => {
       if (active !== request) return;
       finish();
       // A hidden page or a change in motion preferences can cancel the turn early.

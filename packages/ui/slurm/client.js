@@ -55,9 +55,12 @@ export function createSlurmClient(hostUrl, fetchRequest = fetch) {
     return target;
   }
 
-  async function request(target, path, method = "GET", body) {
+  async function request(target, path, method = "GET", body, signal) {
     if (!target || !/^\/(?:openapi\/v3$|(?:slurmdb|slurm|util)\/)/.test(path))
       throw Error(t("Invalid API request"));
+    signal?.throwIfAborted?.();
+    const history = method === "GET" && /^\/slurmdb\/v[\d.]+\/jobs\/?(?:\?|$)/.test(path);
+    const timeout = AbortSignal.timeout(history ? 120000 : 30000);
     const response = await fetchRequest(target.base + path, {
       method,
       credentials: "omit",
@@ -70,10 +73,12 @@ export function createSlurmClient(hostUrl, fetchRequest = fetch) {
         ...(target.token ? { "X-SLURM-USER-TOKEN": target.token } : {}),
         ...(body === undefined ? {} : { "Content-Type": "application/json" }),
       },
-      signal: AbortSignal.timeout(30000),
+      signal: signal && AbortSignal.any ? AbortSignal.any([signal, timeout]) : timeout,
       body: body === undefined ? undefined : JSON.stringify(body),
     });
+    if (response.status === 304 && method === "GET" && /[?&]update_time=/.test(path)) return null;
     const raw = await response.text();
+    signal?.throwIfAborted?.();
     const auth = response.status === 401 || response.status === 403;
     let status = `HTTP ${response.status}`;
     if (response.status === 401) {
@@ -120,11 +125,13 @@ export function createSlurmClient(hostUrl, fetchRequest = fetch) {
 
   // Only explicit reads are retryable. Slurm also uses GET for requeue and reconfigure.
   const reconnecting = new WeakMap();
-  async function read(target, path) {
+  async function read(target, path, signal) {
     const previousId = target?.id;
+    const get = () => request(target, path, "GET", undefined, signal);
     try {
-      return await request(target, path);
+      return await get();
     } catch (error) {
+      signal?.throwIfAborted?.();
       if (previousId && error.connectionExpired) {
         // Concurrent reads can receive a delayed 410 for an already replaced ID.
         if (target.id === previousId) {
@@ -137,11 +144,11 @@ export function createSlurmClient(hostUrl, fetchRequest = fetch) {
           }
           await pending;
         }
-        return request(target, path);
+        return get();
       }
       if (error.status !== 401 || !target.token) throw error;
       await new Promise(resolve => setTimeout(resolve, 350));
-      return request(target, path);
+      return get();
     }
   }
 

@@ -25,8 +25,8 @@ function setup(t, { delay = 0, reduced = false } = {}) {
   const refresh = bindRefresh(button, {
     interval: () => page.delay,
     canRefresh: () => page.ready,
-    load: (mode, stale) => new Promise((resolve, reject) => {
-      requests.push({ mode, stale, resolve, reject });
+    load: (mode, stale, signal) => new Promise((resolve, reject) => {
+      requests.push({ mode, stale, signal, resolve, reject });
     }),
   });
   return {
@@ -85,8 +85,10 @@ test('switching pages invalidates a slow response without stopping the next refr
   const previous = refresh.run();
   refresh.reset();
   assert.ok(requests[0].stale());
+  assert.equal(requests[0].signal.aborted, true);
   assert.ok(!spinning());
   const current = refresh.run();
+  assert.equal(requests[1].signal.aborted, false);
   requests[0].resolve();
   await previous;
   assert.equal(attrs.get('aria-busy'), 'true');

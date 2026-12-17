@@ -390,7 +390,11 @@
       <section id="panel" hidden>
         <div class="heading">
           <h1 id="title"></h1>
-          <button id="refresh">
+          <label id="jobOwner" hidden>
+            <span data-text="Only my jobs">Only my jobs</span>
+            <input type="checkbox" role="switch" id="myJobsOnly" aria-describedby="connectionUser" />
+          </label>
+          <button id="refresh" aria-label="Refresh" data-aria-label="Refresh">
             <svg class="icon" aria-hidden="true">
               <use href="#i-refresh"></use></svg
             ><span data-text="Refresh">Refresh</span>

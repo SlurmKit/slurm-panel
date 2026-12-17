@@ -27,9 +27,44 @@ export async function tableScope(profile) {
   return `slurm-panel.tables.${profile.cluster}.${profile.key}.`;
 }
 
-export function createTableView(defaults, storageKey) {
+export function clearTableFilters(view) {
+  delete view.priorJobUsers;
+  view.filters.clear();
+}
+
+export function setTableFilter(view, key, values) {
+  if (key === view.jobOwnerKey) {
+    // Applying an unchanged selection should keep the previous users available.
+    if (values.length === 1 && onlyMyJobs(view, values[0])) return;
+    delete view.priorJobUsers;
+  }
+  if (values.length) view.filters.set(key, values);
+  else view.filters.delete(key);
+}
+
+export function onlyMyJobs(view, username) {
+  const users = view.filters.get(view.jobOwnerKey);
+  return Boolean(username && users?.length === 1 && users[0] === username);
+}
+
+export function setOnlyMyJobs(view, username, enabled) {
+  const key = view.jobOwnerKey;
+  if (!key || !username || onlyMyJobs(view, username) === enabled) return;
+  if (enabled) {
+    view.priorJobUsers = view.filters.get(key) || [];
+    view.filters.set(key, [username]);
+  } else {
+    setTableFilter(view, key, view.priorJobUsers || []);
+  }
+}
+
+export function createTableView(defaults, storageKey, username) {
   const view = {storageKey, filters: new Map(), visible: new Set(defaults), sort: "", direction: 1, search: ""};
   if (!storageKey) return view;
+  // Controller jobs and accounting records name the same owner differently.
+  const history = storageKey.endsWith(".history/jobs");
+  if (history) view.jobOwnerKey = "user";
+  else if (storageKey.endsWith(".jobs")) view.jobOwnerKey = "user_name";
   try {
     const saved = JSON.parse(localStorage.getItem(storageKey));
     if (!saved) return view;
@@ -42,11 +77,15 @@ export function createTableView(defaults, storageKey) {
         view.filters.set(key, migrate ? [...new Set(values.map(value => migrateAssociationFilter(key, value)))] : values);
       }
     }
+    if (saved.myJobsOnly === true) setOnlyMyJobs(view, username, true);
     if (typeof saved.sort === "string") view.sort = saved.sort;
     if (saved.direction === -1) view.direction = -1;
     if ([25, 50, 100].includes(saved.pageSize)) view.pageSize = saved.pageSize;
     if (typeof saved.search === "string") view.search = saved.search;
-    if (storageKey.endsWith(".history/jobs")) view.historyRange = saved.historyRange;
+    if (history) {
+      view.historyRange = saved.historyRange;
+      view.historyFilters = saved.historyFilters;
+    }
     if (migrate) saveTableView(view);
   } catch {
     // Keep the in-memory view usable when storage is disabled or malformed.
@@ -57,14 +96,19 @@ export function createTableView(defaults, storageKey) {
 export function saveTableView(view) {
   if (!view.storageKey) return;
   try {
+    // Resolve the shortcut against the current login when the view is restored.
+    const filters = Object.fromEntries(view.filters);
+    if (view.priorJobUsers) filters[view.jobOwnerKey] = view.priorJobUsers.length ? view.priorJobUsers : undefined;
     localStorage.setItem(view.storageKey, JSON.stringify({
       columns: view.selectedColumns && [...view.selectedColumns],
       stableFilters: true,
-      filters: Object.fromEntries(view.filters),
+      filters,
+      myJobsOnly: view.priorJobUsers ? true : undefined,
       sort: view.sort,
       direction: view.direction,
       pageSize: view.pageSize,
       historyRange: view.historyRange,
+      historyFilters: view.historyFilters,
       search: view.search,
     }));
   } catch {

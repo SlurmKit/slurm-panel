@@ -3,6 +3,8 @@ package panel
 
 import (
 	"bytes"
+	"compress/gzip"
+	"context"
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
@@ -31,6 +33,7 @@ const (
 var (
 	originPattern = regexp.MustCompile(`^https?://[A-Za-z0-9.-]+(:[0-9]+)?$`)
 	apiRoute      = regexp.MustCompile(`^/(slurm|slurmdb|util)/v[0-9.]+/[A-Za-z0-9_.,:@+ /=\[\]-]*$`)
+	historyRoute  = regexp.MustCompile(`^/slurmdb/v[0-9.]+/jobs/?$`)
 	errBodySize   = errors.New("invalid request length")
 )
 
@@ -100,7 +103,6 @@ func New(config Config) (http.Handler, error) {
 		allowed:   allowed, connections: newConnections(),
 		client: &http.Client{
 			Transport: transport,
-			Timeout:   25 * time.Second,
 			CheckRedirect: func(_ *http.Request, _ []*http.Request) error {
 				return http.ErrUseLastResponse
 			},
@@ -304,12 +306,28 @@ func (h *handler) forward(w http.ResponseWriter, r *http.Request) {
 	target.Path += route
 	target.RawQuery = r.URL.RawQuery
 	target.ForceQuery = r.URL.ForceQuery
-	request, err := http.NewRequestWithContext(r.Context(), r.Method, target.String(), bytes.NewReader(body))
+	timeout := 25 * time.Second
+	if r.Method == http.MethodGet && historyRoute.MatchString(route) {
+		// An explicit accounting search can span months on a remote cluster.
+		timeout = 110 * time.Second
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), timeout)
+	defer cancel()
+	request, err := http.NewRequestWithContext(ctx, r.Method, target.String(), bytes.NewReader(body))
 	if err != nil {
 		replyError(w, http.StatusBadGateway, "Cluster connection failed")
 		return
 	}
 	request.Header.Set("Accept", "application/json")
+	// Negotiate only the encoding we can relay. Wails serves a local webview.
+	compress := false
+	if !h.config.Desktop && r.Method == http.MethodGet {
+		w.Header().Add("Vary", "Accept-Encoding")
+		compress = acceptsGzip(r.Header.Get("Accept-Encoding"))
+		if compress {
+			request.Header.Set("Accept-Encoding", "gzip")
+		}
+	}
 	if token != "" {
 		request.Header.Set("X-Slurm-User-Token", token)
 	}
@@ -322,13 +340,44 @@ func (h *handler) forward(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer response.Body.Close()
+	// Slurm uses 304 for an unchanged snapshot queried with update_time.
+	if response.StatusCode == http.StatusNotModified && r.Method == http.MethodGet && r.URL.Query().Has("update_time") {
+		w.WriteHeader(http.StatusNotModified)
+		return
+	}
 	if response.StatusCode >= 300 && response.StatusCode < 400 {
 		replyError(w, http.StatusBadGateway, "Unexpected cluster redirect")
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
+	if compress && strings.EqualFold(response.Header.Get("Content-Encoding"), "gzip") {
+		w.Header().Set("Content-Encoding", "gzip")
+	} else if compress && response.StatusCode == http.StatusOK && (response.ContentLength < 0 || response.ContentLength >= 1024) {
+		// Stream without buffering a second copy of the entire list.
+		w.Header().Set("Content-Encoding", "gzip")
+		writer, _ := gzip.NewWriterLevel(w, gzip.BestSpeed)
+		defer writer.Close()
+		_, _ = io.Copy(writer, response.Body)
+		return
+	}
 	w.WriteHeader(response.StatusCode)
 	_, _ = io.Copy(w, response.Body)
+}
+
+func acceptsGzip(header string) bool {
+	for item := range strings.SplitSeq(header, ",") {
+		name, weight, hasWeight := strings.Cut(item, ";")
+		if !strings.EqualFold(strings.TrimSpace(name), "gzip") {
+			continue
+		}
+		if !hasWeight {
+			return true
+		}
+		key, value, ok := strings.Cut(weight, "=")
+		q, err := strconv.ParseFloat(strings.TrimSpace(value), 64)
+		return ok && strings.EqualFold(strings.TrimSpace(key), "q") && err == nil && q > 0 && q <= 1
+	}
+	return false
 }
 
 func readBody(r *http.Request, limit int64) ([]byte, error) {

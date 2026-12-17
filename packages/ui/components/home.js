@@ -42,9 +42,9 @@ export function renderHome(container, { connected, icon, openConnections, showCo
         card.onclick = () => visit(page);
         stats.append(card);
         // Each response belongs to this card, even if the user switches profiles.
-        updates.push(async stale => {
+        updates.push(async (stale, mode, signal) => {
           try {
-            const result = await read(op.path);
+            const result = await read(op, mode, signal);
             if (stale()) return;
             const rows = result[page];
             if (!Array.isArray(rows)) throw Error(t("The response does not match the API schema."));
@@ -69,7 +69,7 @@ export function renderHome(container, { connected, icon, openConnections, showCo
     shortcut("link", "Connections", "Switch users, add a cluster or check permissions.", openConnections);
   }
   container.append(shortcuts);
-  return (stale = () => false) => Promise.all(updates.map(update => update(stale)));
+  return (stale, mode, signal) => Promise.all(updates.map(update => update(stale, mode, signal)));
 }
 
 function summary(page, rows) {

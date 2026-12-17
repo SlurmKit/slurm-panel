@@ -4,15 +4,22 @@ import { listPrefix } from "./components/field-controls.js";
 import { bindTokenInput } from "./components/token-input.js";
 import { nodeAllocation, renderRecord, stateBadge } from "./components/record-details.js";
 import { associationQos } from "./components/association-qos.js";
-import { accountLevel, allPartitions, createTableView, filterLabel, saveTableView, tableScope } from "./components/table-preferences.js";
-import { discoverFields, fieldText, fieldValue, filterText, filterValues, isSlurmNumber, scalar, unspecified, queueFormats } from "./components/table-fields.js";
+import {
+  accountLevel, allPartitions, clearTableFilters, createTableView, filterLabel, onlyMyJobs, saveTableView,
+  setOnlyMyJobs, setTableFilter, tableScope,
+} from "./components/table-preferences.js";
+import {
+  discoverFields, fieldText, fieldValue, filterText, filterValues, isSlurmNumber, matchesFilters,
+  scalar, unspecified, queueFormats,
+} from "./components/table-fields.js";
 import { qosEditor } from "./components/qos.js";
 import { partitionEditor } from "./components/partition.js";
 import { resourcePath, validateRequest } from "./slurm/validation.js";
 import { reasonHint, requestHint, warningMessages } from "./slurm/diagnostics.js";
 import { renderHome } from "./components/home.js";
 import { bindRefresh, sameData } from "./components/refresh.js";
-import { historyControls, historyPath } from "./components/job-history.js";
+import { historyAttempts, historyControls } from "./components/job-history.js";
+import { attemptKey, filterHistory, historyQuery, pastRange } from "./slurm/history.js";
 import { renderProfileList } from "./components/profile-list.js";
 import { bodyEditor, formLabel } from "./components/form.js";
 import { setupSidebar, revealCurrentNav } from "./components/sidebar.js";
@@ -20,14 +27,18 @@ import { identify, migrateProfile, profiles, readRoute, routeHash, sameProfile, 
 import { apiField, deepTranslation, language, setDeepTranslation, setLanguage, t } from "./i18n/index.js";
 import { inspectAccess, visibleOperation } from "./slurm/access.js";
 import { createSlurmClient, isPermissionDenied, normalize } from "./slurm/client.js";
+import { createListReader, jobCounts } from "./slurm/lists.js";
 import { catalog, isAccountFlag, queryString, resolveSchema } from "./slurm/openapi.js";
 import { describe, pages } from "./slurm/resources.js";
 
 const client = createSlurmClient(location.href);
+const lists = createListReader(client.read);
+const operationsByPage = new Map();
 const $ = (selector) => document.querySelector(selector);
 const $$ = (selector) => [...document.querySelectorAll(selector)];
 const tokenInput = bindTokenInput($("#token"));
 function pageOperations(page) {
+  if (operationsByPage.has(page)) return operationsByPage.get(page);
   const unique = new Map();
   for (const op of operations) {
     if (describe(op).page !== page) continue;
@@ -35,7 +46,9 @@ function pageOperations(page) {
       op.method + op.path.replace(op.version, "").replace(/\{[^}]+\}/g, "{}");
     if (!unique.has(key)) unique.set(key, op);
   }
-  return [...unique.values()];
+  const result = [...unique.values()];
+  operationsByPage.set(page, result);
+  return result;
 }
 let forwarding = false,
   connection,
@@ -46,6 +59,8 @@ let forwarding = false,
   reservationNames,
   qosNames,
   partitionCluster,
+  loadedHistory,
+  syncHistoryOwner,
   resourceContent,
   data = [];
 function feedback(node, value, tone = "info") {
@@ -370,17 +385,24 @@ function rememberConnection(target) {
 function read(path, target = connection) {
   return client.read(target, path);
 }
-function call(path, method, body, target = connection) {
-  return client.request(target, path, method, body);
+async function call(path, method, body, target = connection) {
+  const result = await client.request(target, path, method, body);
+  // This also covers GET actions that change scheduler state.
+  lists.clear(target);
+  suggestionCache.delete(target);
+  return result;
 }
 
 function disconnect() {
   refresh.reset();
+  bindJobOwner();
+  syncHistoryOwner = loadedHistory = undefined;
   resetProbe();
   $("#action").close();
   connection = null;
   spec = null;
   operations = [];
+  operationsByPage.clear();
   data = [];
   clockCells.length = 0;
   resourceContent = undefined;
@@ -522,7 +544,10 @@ function showVersions(versions) {
 }
 async function probeConnection(endpoint, token, manual, username) {
   const target = await client.connect(endpoint, token, forwarding);
-  const doc = await read("/openapi/v3", target);
+  const [doc, protectedSchema] = await Promise.all([
+    read("/openapi/v3", target),
+    requiresToken("/openapi/v3", target),
+  ]);
   let ops = catalog(doc);
   const versions = [...new Set(ops.map((o) => o.version))];
   if (!versions.length) throw Error(t("No supported Slurm OpenAPI operations found."));
@@ -551,7 +576,7 @@ async function probeConnection(endpoint, token, manual, username) {
       ...candidates,
     ]),
   ];
-  let verified = await requiresToken("/openapi/v3", target);
+  let verified = protectedSchema;
   if (!ordered.length && !verified)
     throw Error(t("No read-only operation available for validation"));
   let accepted = !ordered.length && verified;
@@ -707,6 +732,8 @@ function closeConnections() {
 }
 function applyAccess(doc, ops, access) {
   spec = doc;
+  operationsByPage.clear();
+  lists.clear(connection);
   connection.access = access;
   operations = ops.filter(op => visibleOperation(op, access));
   renderIdentity();
@@ -865,7 +892,10 @@ function limitSchema(op) {
 const isAccounting = (page) =>
   ["accounts", "users", "associations"].includes(page);
 let refreshHome;
-function showHome(stale) {
+function showHome(stale, signal) {
+  const target = connection;
+  const queue = findOp("GET", "jobs/", "slurm");
+  const states = findOp("GET", "jobs/state/", "slurm");
   const queries = ["jobs", "nodes", "partitions"].map(page => ({
     page, op: findOp("GET", page + "/", "slurm"),
   })).filter(item => item.op);
@@ -873,7 +903,10 @@ function showHome(stale) {
   $("#refresh").hidden = !queries.length;
   refreshHome = renderHome($("#home"), {
     connected: Boolean(connection), icon: uiIcon, available: availablePage, visit: navigate,
-    queries, read, openConnections: () => openProfiles(),
+    queries, read: (op, mode, signal) => {
+      const load = item => lists.list(target, item, mode, signal);
+      return op === queue ? jobCounts(load, states, queue, signal) : load(op);
+    }, openConnections: () => openProfiles(),
     showCommand() {
       openProfiles();
       if (!$("#profilesPage").hidden) editProfile(null);
@@ -882,7 +915,7 @@ function showHome(stale) {
     },
     submit: submit && (() => openOperation(submit)),
   });
-  return refreshHome(stale);
+  return refreshHome(stale, "initial", signal);
 }
 
 const intervalInput = $("#refreshInterval");
@@ -891,10 +924,9 @@ let refreshSeconds = Number.isInteger(savedInterval) && savedInterval >= 0 && sa
 const refresh = bindRefresh($("#refresh"), {
   interval: () => connection && !$("#refresh").hidden ? refreshSeconds * 1000 : 0,
   canRefresh,
-  async load(mode, stale) {
-    const initial = mode === "initial";
-    if (current === "home") return initial ? showHome(stale) : refreshHome(stale);
-    await loadPage(current, initial, stale);
+  async load(mode, stale, signal) {
+    if (current === "home") return mode === "initial" ? showHome(stale, signal) : refreshHome(stale, mode, signal);
+    await loadPage(current, mode, stale, signal);
   },
 });
 intervalInput.value = refreshSeconds;
@@ -913,10 +945,12 @@ intervalInput.onchange = () => {
   refresh.schedule();
 };
 function canRefresh() {
+  if (current === "history" && (pastRange(listViews.get("history/jobs")?.historyRange) ||
+      (!resourceContent && $("#message").dataset.tone === "error"))) return false;
   return connection && !document.hidden && !$("#panel").hidden && !$("#refresh").hidden &&
     $("#preferences").hidden && $("#connect").hidden && $("#detailLookup").hidden &&
     !$("dialog[open], .list-toggle[aria-expanded=true], #resourceResult tr:not([hidden]) > .record-detail") &&
-    !$("#resourceResult input:focus, .history-custom:focus-within, #panel .list-pager :is(select:open), #resourceResult details details[open]");
+    !$("#resourceResult input:focus, .history-query:not([hidden]), #panel .list-pager :is(select:open), #resourceResult details details[open]");
 }
 function refreshAfterChange() {
   // A read started before the write could still return the old records.
@@ -939,6 +973,7 @@ async function navigate(page, mode = "push") {
   current = page;
   $("#search").value=columns[page]?mainView().search:"";
   $("#queueTools").hidden = !columns[page];
+  bindJobOwner();
   $("#detailLookup").replaceChildren();
   $("#detailLookup").hidden = true;
   if (connection) saveSession();
@@ -965,6 +1000,7 @@ async function navigate(page, mode = "push") {
 
   data = [];
   resourceContent = undefined;
+  loadedHistory = undefined;
   reservationNames = undefined;
   qosNames = undefined;
   partitionCluster = undefined;
@@ -1003,7 +1039,10 @@ function updateResource(result, primary, initial) {
   keepScroll(initial, () => showResult(target, result, false, primary));
   resourceContent = content;
 }
-async function loadPage(page, initial, stale) {
+async function loadPage(page, mode, stale, signal) {
+  const initial = mode === "initial";
+  const target = connection;
+  const load = (op, query) => lists.list(target, op, mode, signal, query);
   const [, , group, key] = pages[page];
   if (!columns[page]) {
     const primary = pageOperations(page).find(
@@ -1015,16 +1054,50 @@ async function loadPage(page, initial, stale) {
     );
     $("#refresh").hidden = !primary;
     if (primary) {
+      const view = historyView(primary);
+      let delay;
+      if (view && mode !== "auto") {
+        delay = setTimeout(() => {
+          if (stale()) return;
+          message(t("Searching job history…"));
+          const cancel = actionButton("Cancel search", () => {
+            refresh.reset();
+            message(t("Search cancelled. Change the criteria or refresh to try again."));
+          });
+          $("#message").append(cancel);
+        }, 1000);
+      }
       if (initial) message(t("Loading…"));
       try {
-        const view = historyView(primary);
-        const result = await read(view ? historyPath(primary.path, view.historyRange) : primary.path);
+        if (initial && view) bindJobOwner(view);
+        let query;
+        if (view) {
+          const policies = view.historyFilters?.qos?.length && findOp("GET", "qos/", "slurmdb");
+          let qos;
+          if (policies) {
+            try {
+              qos = (await lists.list(target, policies, "initial", signal)).qos;
+            } catch (error) {
+              if (error.status === 401 || stale()) throw error;
+              // A user may have accounting access without permission to list QoS policies.
+            }
+          }
+          if (stale()) return;
+          query = historyQuery(primary, view, {username: target.access.username, details: pageDetailOperation(), qos});
+        }
+        const result = await load(primary, query);
         if (!stale()) {
-          updateResource(result, primary, initial);
+          loadedHistory = query;
+          updateResource(query ? filterHistory(result, query.filters) : result, primary, initial);
           message("");
         }
       } catch (e) {
-        if (!stale()) message(e.message, "error");
+        if (!stale()) {
+          const slow = view && (e.name === "TimeoutError" || [200, 502, 504].includes(e.status));
+          message(slow ? e.message + "\n" + t("Try a shorter time range or enter a job ID.") : e.message, "error");
+        }
+      } finally {
+        clearTimeout(delay);
       }
     }
     return;
@@ -1038,24 +1111,16 @@ async function loadPage(page, initial, stale) {
   try {
     const op = findOp("GET", key + "/", group);
     if (!op) throw Error(t("This endpoint does not expose this operation."));
-    const result = await read(op.path);
+    const associations = page === "accounts" && findOp("GET", "associations/", "slurmdb");
+    const [result, links] = await Promise.all([
+      load(op),
+      associations && load(associations).catch(error => ({error})),
+    ]);
     if (stale()) return;
     if (!Array.isArray(result[key]))
       throw Error(t("The response does not match the API schema."));
-    let groups = null;
-    let associationError;
-    if (page === "accounts") {
-      const associations = findOp("GET", "associations/", "slurmdb");
-      if (associations) {
-        try {
-          const links = await read(associations.path);
-          if (Array.isArray(links.associations)) groups = buildAccountGroups(result[key], links.associations);
-        } catch (error) {
-          associationError = error;
-        }
-        if (stale()) return;
-      }
-    }
+    const groups = Array.isArray(links?.associations) ? buildAccountGroups(result[key], links.associations) : null;
+    const associationError = links?.error;
     if (associationError) {
       message(t("Associations unavailable") + " · " + associationError.message, "error");
       if (accountGroups) return;
@@ -1102,6 +1167,31 @@ $("#search").oninput = () => {
   saveTableView(view);
   render();
 };
+function bindJobOwner(view, commit) {
+  const label = $("#jobOwner"), toggle = $("#myJobsOnly");
+  const username = connection?.access.username;
+  toggle.onchange = null;
+  label.hidden = !view?.jobOwnerKey || !username;
+  if (label.hidden) return;
+  label.title = t("User") + " · " + username;
+  toggle.setAttribute("aria-controls", current === "jobs" ? "metrics summaryTable" : "resourceResult");
+  toggle.checked = onlyMyJobs(view, username);
+  if (current === "history") syncHistoryOwner?.();
+  toggle.onchange = () => {
+    setOnlyMyJobs(view, username, toggle.checked);
+    if (current === "history") {
+      // An unscoped result can be narrowed instantly. Widening a server-side
+      // search must first load the other users' records.
+      if (!commit || loadedHistory?.mine || view.historyFilters?.users || $("#refresh").hasAttribute("aria-busy")) {
+        saveTableView(view);
+        navigate("history", "replace");
+        return;
+      }
+    }
+    if (commit) commit();
+    else saveTableView(view);
+  };
+}
 const jobColumns = [
   ["job_id", "Job ID"], ["name", "Name"], ["user_name", "User"], ["account", "Account"],
   ["partition", "Partitions"], ["job_state", "State"], ["qos", "QoS"], ["priority", "Priority"], ["state_reason", "Reason"],
@@ -1112,7 +1202,7 @@ const jobColumns = [
 ];
 const listViews = new Map();
 function listView(id, defaults) {
-  if (!listViews.has(id)) listViews.set(id, createTableView(defaults, connection.tableScope + id));
+  if (!listViews.has(id)) listViews.set(id, createTableView(defaults, connection.tableScope + id, connection.access.username));
   return listViews.get(id);
 }
 function tableFields(base, operation, key, rows) {
@@ -1138,12 +1228,9 @@ function jobText(row, key) {
 function optionLabel(key, value) {
   return value === unspecified ? t("Unspecified") : filterLabel(filterText(key, value, language));
 }
-function matchesFilters(view, row, valueOf, except) {
-  for (const [key, selected] of view.filters) {
-    if (key === except) continue;
-    if (!filterValues(key, valueOf(row, key), row).some(value => selected.includes(value))) return false;
-  }
-  return true;
+// The switch already shows this filter. Keep its column indicator compact.
+function hasFilterShortcut(view, key) {
+  return key === view.jobOwnerKey && view.priorJobUsers !== undefined;
 }
 function sortList(rows, view, valueOf) {
   if (!view.sort) return rows;
@@ -1312,7 +1399,11 @@ function columnFilter(title, key, filters) {
   button.title = `${t("Filters")} · ${t(title)}` + (values.length ? ` · ${values.join(", ")}` : "");
   button.setAttribute("aria-label", button.title);
   button.replaceChildren(uiIcon("filter"));
-  if (values.length) button.append(el("span", values.length > 1 ? `${values[0]} +${values.length - 1}` : values[0]));
+  if (values.length) {
+    button.classList.add("customized");
+    if (!hasFilterShortcut(filters.view, key))
+      button.append(el("span", values.length > 1 ? `${values[0]} +${values.length - 1}` : values[0]));
+  }
   function apply(next) {
     const table = host.closest("table");
     filters.apply(key, next);
@@ -1419,13 +1510,11 @@ function listTools(filters, choices, fields, view, valueOf, refresh, resetSearch
   const controls = {view, valueOf, apply, fields};
   const chips = filters.closest(".toolbar, .record-tools").querySelector(".filter-chips");
   const reset = actionButton("Reset filters", () => {
-    view.filters.clear();
+    clearTableFilters(view);
     closeListTool(true);
     resetSearch();
     view.search = "";
-    saveTableView(view);
-    updateFilters();
-    refresh();
+    commit();
   });
   const filterButton = listTool(filters, "Filters", "sliders", filterList, reset);
   const count = el("span", null, "filter-count");
@@ -1433,10 +1522,12 @@ function listTools(filters, choices, fields, view, valueOf, refresh, resetSearch
   const titles = new Map(fields);
   const queue = titles.has("queue_id");
   function updateFilters() {
-    count.textContent = view.filters.size || "";
-    filterButton.classList.toggle("customized", view.filters.size > 0);
+    if (view.jobOwnerKey) bindJobOwner(view, commit);
+    const active = [...view.filters].filter(([key]) => !hasFilterShortcut(view, key));
+    count.textContent = active.length || "";
+    filterButton.classList.toggle("customized", active.length > 0);
     chips.replaceChildren();
-    for (const [key, values] of view.filters) {
+    for (const [key, values] of active) {
       for (const value of values) {
         const label = t(titles.get(key) ?? key) + " · " + optionLabel(key, value);
         const chip = actionButton("Remove", () => {
@@ -1452,8 +1543,10 @@ function listTools(filters, choices, fields, view, valueOf, refresh, resetSearch
   }
   function apply(key, values) {
     closeListTool();
-    if (values.length) view.filters.set(key, values);
-    else view.filters.delete(key);
+    setTableFilter(view, key, values);
+    commit();
+  }
+  function commit() {
     saveTableView(view);
     updateFilters();
     refresh();
@@ -1738,7 +1831,7 @@ async function loadPageDetail(container, op, id, query = "") {
 
 let returnFocus;
 let listScroll = [];
-function openDetailPage(op, id, query = "", push = true) {
+function openDetailPage(op, id, query = "", push = true, jobAttempt) {
   if ($("#taskDialog").open) $("#taskDialog").close();
   if ($("#detailPage").hidden) {
     returnFocus = document.activeElement;
@@ -1747,7 +1840,7 @@ function openDetailPage(op, id, query = "", push = true) {
   }
   if (push) {
     const hash = routeHash(connection, current, {resource: detailConfig().resource, id});
-    history.pushState({detailQuery: query, fromList: true}, "", hash);
+    history.pushState({detailQuery: query, fromList: true, jobAttempt}, "", hash);
   }
   $("#panel").hidden = true;
   $("#detailPage").hidden = false;
@@ -1809,8 +1902,8 @@ $("#backToList").onclick = () => {
     leaveDetailPage();
   }
 };
-function recordDetailButton(op, id) {
-  return actionButton(current === "qos" ? "View" : detailConfig().title, () => openDetailPage(op, String(id)));
+function recordDetailButton(op, id, jobAttempt) {
+  return actionButton(current === "qos" ? "View" : detailConfig().title, () => openDetailPage(op, String(id), "", true, jobAttempt));
 }
 
 function openDetailLookup(op) {
@@ -1930,9 +2023,12 @@ function pageControls() {
   }
   const available = pageOperations(current);
   const search = available.find(op => op.method === "GET" && !op.path.includes("{") && !describe(op).confirm);
+  const historyList = historyView(search);
+  syncHistoryOwner = undefined;
   const extra = el("div", null, "extra-actions");
   extra.id = "extraActions";
   for (const op of available) {
+    if (historyList && op === search) continue;
     if (partitionWrite(op)) {
       const create = actionButton("New partition", () => choose(op));
       create.className = "primary";
@@ -1985,11 +2081,17 @@ function pageControls() {
     more.prepend(uiIcon("sliders"));
     actions.append(more, extra);
   }
-  const historyList = historyView(available.find(op => op.method === "GET" && resourcePath(op) === "slurmdb/jobs"));
-  if (historyList) historyControls(actions, historyList.historyRange, range => {
-    historyList.historyRange = range;
-    saveTableView(historyList);
-    navigate("history", "replace");
+  if (historyList) syncHistoryOwner = historyControls(actions, search, historyList, {
+    icon: uiIcon, enhance: enhanceInput, username: connection.access.username,
+    advanced: () => openOperation(search),
+    apply(range, filters) {
+      if (!historyList.priorJobUsers && !sameData(historyList.historyFilters?.users, filters.users))
+        setTableFilter(historyList, "user", []);
+      historyList.historyRange = range;
+      historyList.historyFilters = filters;
+      saveTableView(historyList);
+      navigate("history", "replace");
+    },
   });
 }
 function canManageJob(row) {
@@ -2311,6 +2413,7 @@ function render() {
   listHeader(header, fields, view, render, mainFilterControls, filterRows);
   $("#summaryTable thead").replaceChildren(header);
   const isQueue = current === "jobs";
+  const mine = isQueue && onlyMyJobs(view, connection.access.username);
   const totals = {
     accounts: "Total accounts", users: "Total users", jobs: "Total jobs",
     nodes: "Total nodes", partitions: "Total partitions", associations: "Total associations",
@@ -2320,7 +2423,7 @@ function render() {
   if (isQueue) {
     // Each shortcut shows how many rows would match after switching states.
     const jobs = filterRows("job_state");
-    stats[0] = [t("Total jobs"), jobs.length, ""];
+    stats[0] = [t(mine ? "My jobs" : "Total jobs"), jobs.length, ""];
     for (const [key, title] of [["RUNNING", "Running"], ["PENDING", "Pending"]]) {
       const count = jobs.filter(job => filterValues("job_state", job.job_state).includes(key)).length;
       stats.push([t(title), count, key]);
@@ -2387,9 +2490,11 @@ function render() {
     body.append(tr);
   }
   if (!body.rows.length) {
-    const tr = el("tr"),
-      td = el("td", t(isQueue && !data.length && !view.filters.size && !query ?
-        "No jobs in the queue." : "No matching records"), "empty-list");
+    const tr = el("tr");
+    let empty = "No matching records";
+    if (isQueue && !query && view.filters.size === (mine ? 1 : 0))
+      empty = mine ? "You have no jobs in the queue." : "No jobs in the queue.";
+    const td = el("td", t(empty), "empty-list");
     td.colSpan = header.cells.length;
     tr.append(td);
     body.append(tr);
@@ -3017,7 +3122,14 @@ function showRecords(parent, key, rows, operation) {
   const edit = available.find(op => op.method === "POST" && itemSchema(op, "qos").properties?.name);
   const remove = available.find(op => op.method === "DELETE" && op.path.includes("{"));
   const recordPage = createPager(wrap, paint);
+  const pageDetail = pageDetailOperation();
   function paint() {
+    if (listId === "history/jobs" && loadedHistory &&
+        ((loadedHistory.mine && !view.priorJobUsers) ||
+         (loadedHistory.skip && (view.selectedColumns?.has("steps") || view.filters.has("steps"))))) {
+      navigate("history", "replace");
+      return;
+    }
     body.replaceChildren();
     const shown = renderedFields(fields, view);
     const keys = shown.map(([k]) => k);
@@ -3029,8 +3141,11 @@ function showRecords(parent, key, rows, operation) {
     if(!visible.length) {
       const empty=body.insertRow().insertCell(); empty.colSpan=keys.length+1;
       empty.className = "empty-list";
-      empty.textContent=t(rows.length || query || view.filters.size ? "No matching records" :
-        current === "history" && key === "jobs" ? "No jobs in this time range." : "No records returned");
+      let message = current === "history" && key === "jobs" ? "No jobs in this time range." : "No records returned";
+      if (rows.length || query || view.filters.size) message = "No matching records";
+      if (!query && view.filters.size === 1 && onlyMyJobs(view, connection.access.username))
+        message = "You have no jobs in this time range.";
+      empty.textContent = t(message);
     }
     for(const record of recordPage(visible, view, query)) {
       const tr = el("tr");
@@ -3055,8 +3170,9 @@ function showRecords(parent, key, rows, operation) {
       });
       const detailId = key === "jobs" && ["jobs", "history"].includes(current) ? record.job_id
         : qosList || (key === current && ["clusters", "reservations"].includes(key)) ? record.name : null;
-      const detailOp = detailId != null ? pageDetailOperation() : null;
-      td.append(detailOp ? recordDetailButton(detailOp, detailId) : toggle);
+      const detailOp = detailId != null ? pageDetail : null;
+      const attempt = key === "jobs" && current === "history" ? attemptKey(record) : undefined;
+      td.append(detailOp ? recordDetailButton(detailOp, detailId, attempt) : toggle);
       if (qosList && record.name) {
         td.className = "qos-actions";
         if (edit) td.append(actionButton("Edit", () => choose(edit, record)));
@@ -3163,6 +3279,8 @@ function showResult(target, result, recordDetails = false, operation) {
       return;
     }
     if (recordDetails && depth === 0 && ["jobs", "nodes", "partitions", "reservations", "clusters", "qos", "accounts", "users"].includes(key) && Array.isArray(value)) {
+      if (current === "history" && key === "jobs" && value.length > 1 && value.every(item => item?.job_id != null))
+        return historyAttempts(parent, value);
       if (!value.length) parent.append(el("p", t("No records returned")));
       for (const item of value) {
         if (!item || typeof item !== "object") continue;
@@ -3300,7 +3418,7 @@ async function suggest(input, list, key) {
   if (!entry || Date.now() >= entry.expires) {
     entry = {
       expires: Date.now() + 60000,
-      values: read(op.path, target).then(result =>
+      values: lists.list(target, op, "initial").then(result =>
         (result[resource] || []).map(row => row[name])),
     };
     cache.set(op.path, entry);

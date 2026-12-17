@@ -53,10 +53,22 @@ Navigation and form fields reflect the operations and schemas exposed by the con
 
 ## Inspect jobs and resources
 
+- In **Job queue** or **Job history**, turn on **Only my jobs** next to **Refresh** to see jobs owned by your Slurm username. The queue counts follow this choice. History keeps the selected time range. Other filters still apply. Turn the switch off to restore your previous **User** selection. The panel remembers each page's setting separately for each connection.
 - Open **Job details** for a pending job to see its [Slurm reason code](https://slurm.schedmd.com/job_reason_codes.html) and an explanation when available. Compare requested and allocated resources side by side.
-- **Job history** starts with the cluster's default time range. If supported, select **Last hour**, **Last 24 hours**, **Last 7 days** or **Custom range**. The panel queries the accounting service for that period and remembers the choice for this connection. Relative ranges move with each refresh. Custom ranges stay fixed. A job record can include steps, run times and exit codes.
+- Open **Job history** to [search accounting records](#search-job-history) by time, user, job ID or outcome.
 - Filter **Compute nodes** to recalculate CPU and memory totals for the matching nodes. CPU allocation uses effective CPUs when every matching node reports the value. Otherwise the label shows total CPUs. Node details distinguish scheduler allocations from OS free memory.
 - Expand **All fields** to search a record by API key, displayed name or value. Use **Show empty fields** to include unset values or **JSON** to inspect the original record.
+
+## Search job history
+
+On clusters that support time filters, a new connection starts with **Last hour**. The panel remembers your range and query for each connection. **Cluster default** uses the accounting service's own time window, which can return a large result.
+
+1. Open **Search job history** before widening the time range. Choose a preset or set both endpoints in local time. A relative window moves on refresh. A custom window that has already ended refreshes only when you select **Refresh**.
+2. For example, to investigate failed jobs, choose **Last 7 days**, enter a user or partition and select **Failed** and **Out of memory**. For a known job, enter a job ID or an array task such as `123_4`. Separate multiple values with commas. Values in one field are alternatives. Different fields must all match.
+3. Select **Apply**. The panel sends supported filters to Slurm and checks the returned records, including exit codes. The search box and column filters narrow the current result further. Remove a query chip to drop a condition, or use **Clear query** to keep the time range and remove the query filters. **API parameters** opens the full query form.
+4. Open a row to inspect its steps, timing and exit status. If a job was requeued, **Job record** selects the matching submission. Switch between records to compare attempts.
+
+The panel reuses a list for up to five seconds when you return to it within the same connection. Manual refresh always requests fresh data. For a slow query, use **Cancel search** and try a shorter interval or a specific job ID.
 
 ## Edit a partition
 

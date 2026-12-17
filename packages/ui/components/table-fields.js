@@ -205,6 +205,14 @@ export function filterValues(key, value, row) {
   return [text];
 }
 
+export function matchesFilters(view, row, valueOf, except) {
+  for (const [key, selected] of view.filters) {
+    if (key === except) continue;
+    if (!filterValues(key, valueOf(row, key), row).some(value => selected.includes(value))) return false;
+  }
+  return true;
+}
+
 export function filterText(key, value, language) {
   if (value === "Infinity") return "∞";
   if ((timestamps.has(key) || key === "time.elapsed" || key === "cpu_load") && Number.isFinite(Number(value))) {
