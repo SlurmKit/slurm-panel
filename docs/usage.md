@@ -61,6 +61,14 @@ Supported pages are `jobs`, `nodes`, `partitions`, `accounts`, `users`, `associa
 
 Search for a policy under **Quality of service** and select **Edit** on its row. Check the name and ID, then change the priority or expand the job limits, resource limits or preemption section. Review the changes and confirm to refresh the list with the current filters. Use **New QoS** to create a policy. Each row offers **View**, **Edit** and **Delete** when permitted. Details open on a separate page. Returning to the list preserves filters. Deletion requires confirmation.
 
+## Association QoS inheritance
+
+In **Accounts → Associations**, open **Edit** or **QoS details**. Effective QoS lists the policies currently allowed. Default QoS identifies the policy used when a job omits QoS. Editing the allowed list sets a fixed list, even if it matches the parent today.
+
+Some Slurm REST parsers discard signs or return an empty list for an exclusion. When the source is unknown, expand **Check local rules with sacctmgr**. Run the displayed command on the cluster and paste its single output line. `WithRawQOSLevel WOPLimits` isolates local rules. A blank QoS field indicates inheritance, `+` and `-` mark additions and exclusions, and an unsigned list is fixed.
+
+**Restore inheritance** previews the parent policies when the parent is visible and allows the current default. Direct updates require a writable `inherit_qos` boolean and verifiable local rules. On the tested v0.0.42–45 endpoints, run the displayed `sacctmgr` command, confirm the target, repeat the local check and select **Recheck association**. Verification checks the local rule, effective policies and default QoS.
+
 ## Compatibility testing
 
 - Read-only checks against a Slurm 26.05.4 service covered login, job, node, partition, and association queries, and controller ping. That service exposed 264 versioned operations across four API versions, including 74 operations in `v0.0.45`.

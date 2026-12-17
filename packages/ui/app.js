@@ -1,3 +1,4 @@
+import { associationQos } from "./components/association-qos.js";
 import { createTableView, saveTableView, tableScope } from "./components/table-preferences.js";
 import { discoverFields, fieldText, fieldValue, queueFormats } from "./components/table-fields.js";
 import { qosEditor } from "./components/qos.js";
@@ -1468,7 +1469,7 @@ const mainKeys = {
   accounts:["name","organization","description"], users:["name","account","administrator_level"],
   nodes:["name","state","cpus","alloc_cpus","real_memory","partitions"],
   partitions:["name","state","nodes","node_count","cpus"],
-  associations:["cluster","account","user","partition"],
+  associations:["cluster","account","user","partition","qos","default.qos"],
 };
 const mainFilters = {
   accounts:["organization","name","flags"], users:["account","administrator_level","name","flags"], nodes:["state","partitions","name","features","architecture","reason"],
@@ -1477,7 +1478,7 @@ const mainFilters = {
 };
 const extraFields = {
   nodes: [["features","Available features"],["weight","Node weight"],["reason","State reason"]],
-  associations: [["id","ID"],["priority","Priority"],["qos","QoS"]],
+  associations: [["id","ID"],["priority","Priority"]],
 };
 function mainFields() {
   const [, , group, key] = pages[current];
@@ -1513,7 +1514,7 @@ const columns = {
     "Actions",
   ],
   partitions: ["Partitions", "State", "Node", "Nodes", "Total CPUs", "Actions"],
-  associations: ["Cluster", "Account", "User", "Partitions", "Actions"],
+  associations: ["Cluster", "Account", "User", "Partitions", "Effective QoS", "Default QoS", "Actions"],
 };
 
 function cells(r) {
@@ -1544,6 +1545,8 @@ function cells(r) {
     r.account,
     r.user || t("Account level"),
     r.partition || t("All partitions"),
+    state(r.qos) || "—",
+    r.default?.qos || "—",
   ];
 }
 function actionButton(title, fn) {
@@ -1893,23 +1896,10 @@ function rowActions(row, td) {
       );
     addLink(td, "Delete", "DELETE", "slurmdb", path, params);
   } else if (current === "associations") {
-    const identity = {
-      account: row.account,
-      cluster: row.cluster,
-      user: row.user,
-      partition: row.partition,
-      ...(row.id == null ? {} : { id: row.id }),
-    };
-    addLink(
-      td,
-      "Edit",
-      "POST",
-      "slurmdb",
-      "associations/",
-      {},
-      { associations: [{ ...identity, qos: row.qos }] },
-    );
-    const limit = limitSchema(findOp("POST", "associations/", "slurmdb"));
+    const edit = findOp("POST", "associations/", "slurmdb");
+    if (edit) td.append(actionButton("Edit", () => choose(edit, row)));
+    else td.append(actionButton("QoS details", () => showAssociationQos(row)));
+    const limit = limitSchema(edit);
     if (limit.properties?.number || limit.type === "integer")
       td.append(actionButton("Edit limit", () => quickAction(row)));
   } else if (current === "jobs") {
@@ -2322,7 +2312,46 @@ function quickAction(r) {
 }
 const resolve = (schema) => resolveSchema(schema, spec);
 let readBody, readQos;
-function setBody(o, value) {
+function showAssociationQos(row, edit, item) {
+  const target = connection;
+  const op = findOp("GET", "associations/", "slurmdb");
+  const dialog = $("#taskDialog");
+  if (!edit) {
+    selected = null;
+    taskFeedback("");
+    $("#opName").textContent = t("QoS details") + " · " + [row.account, row.user, row.partition, row.cluster].filter(Boolean).join(" · ");
+    $("#params").replaceChildren();
+    $("#bodyFields").replaceChildren();
+    $("#bodyBlock").hidden = false;
+    $("#runOperation").hidden = true;
+    dialog.showModal();
+  }
+  const inherit = resolve(item?.properties?.inherit_qos);
+  const direct = edit && edit.version === op.version && inherit.type === "boolean" && !inherit.readOnly;
+  function markChanged() {
+    if (!dialog.open || !panel.isConnected) return;
+    dialog.dataset.changed = "yes";
+    $("#runOperation").hidden = true;
+    for (const field of $$("#bodyFields > :not(.association-qos, strong)")) field.hidden = true;
+  }
+  const panel = associationQos({
+    row, rows: data, op, writable: Boolean(edit), read: path => read(path, target),
+    restore: direct && (async () => {
+      if (target !== connection || !dialog.open || !panel.isConnected) throw Error(t("Association changed. Reopen and review it."));
+      const { cluster, account, user, partition, id } = row;
+      markChanged();
+      const result = await call(edit.path, "POST", { associations: [{ cluster, account, user, partition, id, inherit_qos: true }] }, target);
+      if (result.warnings?.length) throw Error(t("Inheritance unverified. Check the local rules and effective QoS."));
+    }),
+    changed: markChanged,
+  });
+  panel.addEventListener("toggle", () => {
+    if (dialog.dataset.changed !== "yes" && edit)
+      $("#runOperation").hidden = panel.querySelector(".restore-qos").open;
+  }, true);
+  $("#bodyFields").prepend(panel);
+}
+function setBody(o, value, row) {
   const schema = resolve(o.op.requestBody).content?.["application/json"]
     ?.schema;
   const resource = resourcePath(o);
@@ -2337,10 +2366,11 @@ function setBody(o, value) {
       resolve(item.properties?.qos).items && loadQos && Array.isArray(association.qos) &&
       association.qos.every(name => typeof name === "string")) {
     const { qos, ...identity } = association;
-    const properties = Object.fromEntries(Object.entries(item.properties).filter(([key]) => !Object.hasOwn(identity, key)));
+    const properties = Object.fromEntries(Object.entries(item.properties).filter(([key]) => key !== "inherit_qos" && !Object.hasOwn(identity, key)));
     const readFields = bodyEditor($("#bodyFields"), { properties }, resolve, t, { qos }, resource, loadQos);
     const scope = [identity.account, identity.user || t("Account level"),
       identity.partition || t("All partitions"), identity.cluster, "ID " + identity.id];
+    if (row) showAssociationQos(row, o, item);
     $("#bodyFields").prepend(el("strong", scope.join(" · ")));
     $("#opName").textContent = t("Edit association");
     $("#runOperation").textContent = t("Save changes");
@@ -2356,6 +2386,7 @@ function setBody(o, value) {
     value = { associations: [identity] };
   }
   readBody = bodyEditor($("#bodyFields"), schema, resolve, t, value, resource, loadQos);
+  if (row) showAssociationQos(row, o, item);
 }
 function setRecordEditor(op, row, node) {
   const schema = resolve(
@@ -2469,6 +2500,7 @@ $("#taskDialog").onclose = () => {
 function choose(o, record) {
   $("#taskScroll").scrollTop = 0;
   selected = o;
+  $("#runOperation").hidden = false;
   readQos = null;
   $("#resultView").replaceChildren();
   $("#opName").textContent = $("#runOperation").textContent = t(
@@ -2548,6 +2580,11 @@ function choose(o, record) {
       readQos = qosEditor($("#bodyFields"), qosSchema(o), resolve, record, qosNames);
       return;
     }
+    if (resource === "slurmdb/associations" && record) {
+      const { account, cluster, user, partition, id, qos } = record;
+      setBody(o, { associations: [{ account, cluster, user, partition, id, qos }] }, record);
+      return;
+    }
     const editPath = o.path.match(/^\/slurm\/v[\d.]+\/(job|node)\/\{(job_id|node_name)\}\/?$/);
     if (o.method === "POST" && editPath) {
       const node = editPath[1] === "node";
@@ -2578,6 +2615,7 @@ $("#request").addEventListener("invalid", event => {
 $("#request").onsubmit = (e) => {
   e.preventDefault();
   const o = selected;
+  if (!o || $("#runOperation").hidden || $(".restore-qos[open]")) return;
   let path = o.path,
     body, changes;
   const query = new URLSearchParams();
@@ -2595,6 +2633,8 @@ $("#request").onsubmit = (e) => {
       }
     if (readQos) ({ body, changes } = readQos());
     else if (!$("#bodyBlock").hidden) body = readBody();
+    if (current === "associations" && body?.associations?.[0]?.qos && $(".association-qos"))
+      changes = [t("Saving this list replaces inheritance and local rules with a fixed list."), ...summarize(body)];
     validateRequest(o, query, body, reservationNames);
     if (!resolve(o.op.requestBody).required && body && typeof body === "object" && !Object.keys(body).length)
       body = undefined;
@@ -2611,6 +2651,11 @@ $("#request").onsubmit = (e) => {
     try {
       const result = describe(o).confirm ? await call(path, o.method, body) : await read(path);
       if (selected === o) {
+        if ($(".association-qos") && body?.associations && !result?.warnings?.length) {
+          $("#taskDialog").dataset.changed = "yes";
+          $("#taskDialog").close();
+          return;
+        }
         if (readQos && !result?.warnings?.length) {
           $("#taskDialog").close();
           await navigate("qos", "replace");
