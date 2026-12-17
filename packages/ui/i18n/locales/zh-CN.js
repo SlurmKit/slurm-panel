@@ -420,6 +420,7 @@ export default {
   "Unset": "未设置",
   "Apply": "应用",
   "Selected": "已选",
+  "Load more": "加载更多",
   "Unspecified": "未指定",
   "Records with multiple values count once per value.": "一条记录有多个值时，每个值各计一次。",
   "Total jobs": "作业总数",

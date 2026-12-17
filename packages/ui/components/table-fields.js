@@ -113,7 +113,10 @@ export function fieldValue(row, key) {
 }
 
 export function fieldText(row, key, language) {
-  const value = fieldValue(row, key);
+  return formatValue(key, fieldValue(row, key), language);
+}
+
+function formatValue(key, value, language) {
   if (value == null) return "—";
   if (value === Infinity) return "∞";
   if (timestamps.has(key) && typeof value === "number") return new Date(value * 1000).toLocaleString(language);
@@ -121,6 +124,65 @@ export function fieldText(row, key, language) {
     const days = Math.floor(value / 86400);
     const clock = [Math.floor(value / 3600) % 24, Math.floor(value / 60) % 60, value % 60];
     return (days ? `${days}-` : "") + clock.map(n => String(n).padStart(2, "0")).join(":");
+  }
+  return value;
+}
+
+export const unspecified = "\0unspecified";
+const hostFields = new Set(["nodes", "node_list", "nodes.configured", "required_nodes", "excluded_nodes", "scheduled_nodes", "reason_list"]);
+const listFields = new Set(["partition", "partitions", "job_state", "state", "state.current", "features", "flags",
+  "qos", "qos.allowed", "qos.deny", "users", "accounts", "administrator_level", "licenses", "tres_alloc_str", "tres_req_str"]);
+
+// Split only outside brackets. Bound the Cartesian product before allocating names.
+function hostNames(text) {
+  const names = [];
+  const limit = Math.min(16384, Math.floor(4000000 / text.length));
+  const groups = text.match(/(?:[^,\[\]]+|\[[^\[\]]*\])+/g) || [];
+  if (groups.join(",") !== text) return [text];
+  for (const group of groups) {
+    let prefixes = [""];
+    const parts = group.trim().split(/\[([^\]]*)\]/);
+    for (let i = 1; i < parts.length; i += 2) {
+      const next = [];
+      for (const range of parts[i].split(",")) {
+        const match = /^(\d+)(?:-(\d+))?$/.exec(range);
+        if (!match) return [text];
+        const first = Number(match[1]), last = Number(match[2] ?? match[1]);
+        if (!Number.isSafeInteger(last) || first > last ||
+            names.length + next.length + prefixes.length * (last - first + 1) > limit) return [text];
+        for (const prefix of prefixes) {
+          for (let n = first; n <= last; n++) next.push(prefix + parts[i - 1] + String(n).padStart(match[1].length, "0"));
+        }
+      }
+      prefixes = next;
+    }
+    for (const prefix of prefixes) names.push(prefix + parts.at(-1));
+  }
+  return names;
+}
+
+export function filterValues(key, value, row) {
+  const text = String(value ?? "").trim();
+  if (!text || text === "—") return [unspecified];
+  if (hostFields.has(key) && !text.startsWith("(")) return hostNames(text);
+  if (listFields.has(key)) return text.split(",").map(item => item.trim()).filter(Boolean);
+  const raw = key.split(".").reduce((obj, name) => obj?.[name], row);
+  if (Array.isArray(raw)) return raw.map(scalar).filter(item => item != null).map(String);
+  // Live counters change between opening the menu and applying a selection.
+  if (["time_used", "time_left"].includes(key) && Number.isFinite(value)) {
+    if (value === 0) return ["00:00:00"];
+    if (value < 60) return ["< 00:01:00"];
+    if (value < 3600) return ["00:01:00 – < 01:00:00"];
+    if (value < 86400) return ["01:00:00 – < 1-00:00:00"];
+    return ["≥ 1-00:00:00"];
+  }
+  return [text];
+}
+
+export function filterText(key, value, language) {
+  if (value === "Infinity") return "∞";
+  if ((timestamps.has(key) || key === "time.elapsed") && Number.isFinite(Number(value))) {
+    return formatValue(key, Number(value), language);
   }
   return value;
 }

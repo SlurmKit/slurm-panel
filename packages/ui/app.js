@@ -1,7 +1,7 @@
 import { summarize } from "./components/confirmation.js";
 import { associationQos } from "./components/association-qos.js";
 import { accountLevel, allPartitions, createTableView, filterLabel, saveTableView, tableScope } from "./components/table-preferences.js";
-import { discoverFields, fieldText, fieldValue, queueFormats } from "./components/table-fields.js";
+import { discoverFields, fieldText, fieldValue, filterText, filterValues, unspecified, queueFormats } from "./components/table-fields.js";
 import { qosEditor } from "./components/qos.js";
 import { resourcePath, validateRequest } from "./slurm/validation.js";
 import { renderHome } from "./components/home.js";
@@ -1065,14 +1065,13 @@ function renderedFields(fields, view) {
 function jobText(row, key) {
   return fieldText(row, key, language);
 }
-function filterValues(value) {
-  return (Array.isArray(value) ? value : String(value ?? "").split(","))
-    .map(v => String(v).trim()).filter(v => v && v !== "—");
+function optionLabel(key, value) {
+  return value === unspecified ? t("Unspecified") : filterLabel(filterText(key, value, language));
 }
 function matchesFilters(view, row, valueOf, except) {
   for (const [key, selected] of view.filters) {
     if (key === except) continue;
-    if (!filterValues(valueOf(row, key)).some(value => selected.includes(value))) return false;
+    if (!filterValues(key, valueOf(row, key), row).some(value => selected.includes(value))) return false;
   }
   return true;
 }
@@ -1143,9 +1142,8 @@ function drawDistribution(content, rows, key, valueOf, active, apply) {
   const counts = new Map();
   let multiple = false;
   for (const row of rows) {
-    const values = new Set(filterValues(valueOf(row, key)));
+    const values = new Set(filterValues(key, valueOf(row, key), row));
     if (values.size > 1) multiple = true;
-    if (!values.size) values.add(null);
     for (const value of values) counts.set(value, (counts.get(value) || 0) + 1);
   }
 
@@ -1167,12 +1165,11 @@ function drawDistribution(content, rows, key, valueOf, active, apply) {
   }
   updateCount();
   const percent = new Intl.NumberFormat(language, {style: "percent", maximumFractionDigits: 1});
-  for (const [value, count] of [...counts].sort((a, b) => b[1] - a[1])) {
+  function appendOption(value, count) {
     const item = el("label");
-    item.title = filterLabel(value) ?? t("Unspecified");
+    item.title = optionLabel(key, value);
     const box = el("input");
     box.type = "checkbox";
-    box.disabled = value === null;
     box.checked = selected.has(value);
     box.setAttribute("aria-label", item.title);
     box.onchange = () => {
@@ -1192,12 +1189,26 @@ function drawDistribution(content, rows, key, valueOf, active, apply) {
     list.append(item);
   }
   const empty = el("div", t("No matching records"), "empty-list");
-  empty.hidden = counts.size > 0;
+  const entries = [...counts].sort((a, b) => b[1] - a[1]);
+  let matches = entries;
+  let offset = 0;
+  const more = actionButton("Load more", appendBatch);
+  function appendBatch() {
+    more.remove();
+    const end = Math.min(offset + 200, matches.length);
+    while (offset < end) appendOption(...matches[offset++]);
+    if (offset < matches.length) list.append(more);
+  }
   search.oninput = () => {
     const query = search.value.trim().toLowerCase();
-    for (const item of list.children) item.hidden = !item.title.toLowerCase().includes(query);
-    empty.hidden = !!list.querySelector("label:not([hidden])");
+    matches = query ? entries.filter(([value]) => optionLabel(key, value).toLowerCase().includes(query)) : entries;
+    list.replaceChildren();
+    list.scrollTop = 0;
+    offset = 0;
+    appendBatch();
+    empty.hidden = matches.length > 0;
   };
+  search.oninput();
   content.replaceChildren(search, list, empty);
   if (multiple) content.append(el("small", t("Records with multiple values count once per value.")));
   content.append(footer);
@@ -1211,7 +1222,7 @@ function columnFilter(title, key, filters) {
   const clear = actionButton("All", () => apply([]));
   const button = listTool(host, title, "filter", content, clear);
   const active = filters.view.filters.get(key) || [];
-  const values = active.map(filterLabel);
+  const values = active.map(value => optionLabel(key, value));
   button.dataset.filter = key;
   button.title = `${t("Filters")} · ${t(title)}` + (values.length ? ` · ${values.join(", ")}` : "");
   button.setAttribute("aria-label", button.title);
@@ -1248,7 +1259,7 @@ function listHeader(head, fields, view, refresh, filters, getRows) {
     if (deepTranslation) button.title = key;
     if (view.sort === key) th.setAttribute("aria-sort",view.direction === 1 ? "ascending":"descending");
     th.append(button);
-    if (filters.keys.includes(key)) th.append(columnFilter(title, key, filters));
+    th.append(columnFilter(title, key, filters));
     head.append(th);
   }
   head.append(el("th",t("Actions")));
@@ -1318,9 +1329,9 @@ function listTool(host, title, icon, content, reset) {
   host.replaceChildren(button, panel);
   return button;
 }
-function listTools(filters, choices, fields, keys, view, valueOf, refresh, resetSearch) {
+function listTools(filters, choices, fields, view, valueOf, refresh, resetSearch) {
   const filterList = el("div", null, "filter-list");
-  const controls = {keys, view, valueOf, apply, fields};
+  const controls = {view, valueOf, apply, fields};
   const chips = filters.closest(".toolbar, .record-tools").querySelector(".filter-chips");
   const reset = actionButton("Reset filters", () => {
     view.filters.clear();
@@ -1335,15 +1346,14 @@ function listTools(filters, choices, fields, keys, view, valueOf, refresh, reset
   const count = el("span", null, "filter-count");
   filterButton.append(count);
   const titles = new Map(fields);
-  for (const key of view.filters.keys()) if (!keys.includes(key)) view.filters.delete(key);
-  if (!titles.has(view.sort)) view.sort = "";
+  const queue = titles.has("queue_id");
   function updateFilters() {
     count.textContent = view.filters.size || "";
     filterButton.classList.toggle("customized", view.filters.size > 0);
     chips.replaceChildren();
     for (const [key, values] of view.filters) {
       for (const value of values) {
-        const label = t(titles.get(key)) + " · " + filterLabel(value);
+        const label = t(titles.get(key) ?? key) + " · " + optionLabel(key, value);
         const chip = actionButton("Remove", () => {
           apply(key, values.filter(item => item !== value));
           filterButton.focus({preventScroll: true});
@@ -1364,9 +1374,19 @@ function listTools(filters, choices, fields, keys, view, valueOf, refresh, reset
     refresh();
   }
   function showFields() {
-    filterList.className = "filter-list";
-    filterList.replaceChildren();
+    filterList.className = "column-picker";
+    const find = el("input");
+    find.type = "search";
+    find.placeholder = t("Search columns");
+    find.setAttribute("aria-label", find.placeholder);
+    const options = el("div", null, "filter-list");
+    const missing = el("div", t("No matching columns"), "empty-list");
+    missing.hidden = true;
+    filterList.replaceChildren(find, options, missing);
+    const visible = new Set(renderedFields(fields, view).map(([key]) => key));
+    const keys = new Set([...view.filters.keys(), ...visible, ...titles.keys()]);
     for (const key of keys) {
+      if (!titles.has(key)) continue;
       const field = actionButton(titles.get(key), () => {
         const rows = controls.getRows(key);
         const choose = value => {
@@ -1384,11 +1404,18 @@ function listTools(filters, choices, fields, keys, view, valueOf, refresh, reset
         filterList.replaceChildren(heading, content);
         drawDistribution(content, rows, key, valueOf, view.filters.get(key), choose);
       });
-      field.append(el("span", view.filters.get(key)?.map(filterLabel).join(", ") || t("All")), uiIcon("arrow"));
-      filterList.append(field);
+      field.append(el("span", view.filters.get(key)?.map(value => optionLabel(key, value)).join(", ") || t("All")), uiIcon("arrow"));
+      field.dataset.column = key;
+      options.append(field);
     }
+    find.oninput = () => {
+      for (const button of options.children) {
+        button.hidden = !matchesColumn(button.dataset.column, find.value.trim());
+      }
+      missing.hidden = !!options.querySelector("button:not([hidden])");
+    };
     positionListTool();
-    filterList.firstElementChild?.focus({preventScroll: true});
+    if (matchMedia("(pointer: fine)").matches) find.focus({preventScroll: true});
   }
   filterButton.addEventListener("click", () => {
     if (filterButton.getAttribute("aria-expanded") === "true") showFields();
@@ -1403,15 +1430,15 @@ function listTools(filters, choices, fields, keys, view, valueOf, refresh, reset
   const empty = el("div", t("No matching columns"), "empty-list");
   empty.hidden = true;
   picker.append(search, columns, empty);
-  const queue = fields.some(([key]) => key === "queue_id");
+  function matchesColumn(key, query) {
+    const text = `${t(titles.get(key))} ${key} ${queue ? queueFormats[key] || "" : ""}`;
+    const normalize = value => value.toLowerCase().replace(/[ _-]/g, "");
+    return query.startsWith("%") ? text.includes(query) : normalize(text).includes(normalize(query));
+  }
   search.oninput = () => {
     const query = search.value.trim();
-    const normalized = query.toLowerCase().replace(/[ _-]/g, "");
     for (const label of columns.querySelectorAll("label")) {
-      const key = label.querySelector("input").dataset.column;
-      const text = `${label.textContent} ${key} ${queue ? queueFormats[key] || "" : ""}`;
-      label.hidden = query.startsWith("%") ? !text.includes(query) :
-        !text.toLowerCase().replace(/[ _-]/g, "").includes(normalized);
+      label.hidden = !matchesColumn(label.querySelector("input").dataset.column, query);
     }
     for (const group of columns.children) group.hidden = !group.querySelector("label:not([hidden])");
     empty.hidden = !!columns.querySelector("label:not([hidden])");
@@ -1474,11 +1501,6 @@ const mainKeys = {
   partitions:["name","state","nodes","node_count","cpus"],
   associations:["cluster","account","user","partition","qos","default.qos"],
 };
-const mainFilters = {
-  accounts:["organization","name","flags"], users:["account","administrator_level","name","flags"], nodes:["state","partitions","name","features","architecture","reason"],
-  partitions:["state","name","qos.assigned","qos.allowed","qos.deny","qos","flags"], associations:["cluster","account","user","partition","qos"],
-  jobs:["job_state","user_name","account","partition","qos","state_reason","resv_name","group_name","cluster"],
-};
 const extraFields = {
   nodes: [["features","Available features"],["weight","Node weight"],["reason","State reason"]],
   associations: [["id","ID"],["priority","Priority"]],
@@ -1503,8 +1525,7 @@ function mainValue(row,key) {
 let mainFilterControls;
 function drawMainTools() {
   const fields = mainFields();
-  const keys = mainFilters[current].filter(key => fields.some(([name]) => name === key));
-  mainFilterControls = listTools($("#queueFilters"),$("#queueColumns"),fields,keys,
+  mainFilterControls = listTools($("#queueFilters"),$("#queueColumns"),fields,
     mainView(), mainValue, render, () => { $("#search").value = ""; });
 }
 const columns = {
@@ -2182,7 +2203,7 @@ function render() {
     const jobs = filterRows("job_state");
     stats[0] = [t("Total jobs"), jobs.length, ""];
     for (const [key, title] of [["RUNNING", "Running"], ["PENDING", "Pending"]]) {
-      const count = jobs.filter(job => filterValues(job.job_state).includes(key)).length;
+      const count = jobs.filter(job => filterValues("job_state", job.job_state).includes(key)).length;
       stats.push([t(title), count, key]);
     }
   }
@@ -2754,15 +2775,8 @@ function showRecords(parent, key, rows, display, operation) {
   const controls = el("div", null, "list-tools");
   controls.append(filters, options);
   tools.append(searchBox, controls, el("div", null, "filter-chips"));
-  const filterKeys = ({
-    jobs: queueResult ? mainFilters.jobs : ["user","account","partition","qos","state.current","state.reason","cluster","group"],
-    shares:["name","type","parent","partition","cluster"],
-    reservations:["partition","name","accounts","users","flags"], licenses:["LicenseName","Remote"],
-    qos:["name","flags","priority"], clusters:["name","flags","rpc_version"], wckeys:["cluster","user","name","flags"],
-    instances:["cluster","instance_type","node_name"], TRES:["type","name"],
-  })[key].filter(k => fields.some(([name]) => name === k));
   const valueOf=(r,k)=>fieldValue(r,k);
-  const filterControls = listTools(filters,options,fields,filterKeys,view,valueOf,paint,()=>{
+  const filterControls = listTools(filters,options,fields,view,valueOf,paint,()=>{
     search.value=view.search="";
   });
   search.oninput = () => {
