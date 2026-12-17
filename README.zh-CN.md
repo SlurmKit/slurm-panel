@@ -36,7 +36,7 @@ Slurm Panel 是面向 [Slurm Workload Manager](https://slurm.schedmd.com/) 的�
 
 ## 快速开始
 
-准备可访问的 Slurm REST API 和 Slurm JWT。可执行的操作取决于集群公开的 OpenAPI 定义和你的 Slurm 权限。
+连接前请准备好 Slurm REST API 地址和个人 JWT。集群管理员可参考[启用 Slurm REST API](docs/zh-CN/slurm-rest-api.md)完成配置。可执行的操作取决于集群公开的 OpenAPI 定义和你的 Slurm 权限。
 
 ### 桌面版
 
@@ -61,6 +61,7 @@ docker run -d -p 127.0.0.1:8765:8765 ghcr.io/slurmkit/slurm-panel:0.3.1
 | 指南 | 内容 |
 | --- | --- |
 | [桌面版](docs/zh-CN/desktop.md) | 安装、系统 WebView 和打包 |
+| [启用 Slurm REST API](docs/zh-CN/slurm-rest-api.md) | 配置 `slurmrestd`、签发 JWT 和验证访问权限 |
 | [部署](docs/zh-CN/deployment.md) | 容器、离线镜像、反向代理和嵌入 |
 | [使用](docs/zh-CN/usage.md) | 凭据、API 版本、资源操作和链接参数 |
 | [架构（英文）](docs/architecture.md) | 共享界面、Go 后端和 Wails 集成 |

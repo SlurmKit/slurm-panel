@@ -36,7 +36,7 @@ Connect to the cluster, select **Compute nodes** on the home page, and search fo
 
 ## Quickstart
 
-You need a reachable Slurm REST API and a Slurm JWT. The available operations depend on the cluster's OpenAPI schema and your Slurm permissions.
+You need a reachable Slurm REST API and a personal Slurm JWT. If your cluster does not yet provide them, follow the [administrator guide to enabling the API](docs/slurm-rest-api.md). Available operations depend on the cluster's OpenAPI schema and your Slurm permissions.
 
 ### Desktop
 
@@ -61,6 +61,7 @@ Enter your Slurm REST API URL, including any gateway path prefix, and paste your
 | Guide | Covers |
 | --- | --- |
 | [Desktop](docs/desktop.md) | Installation, system WebViews, and packaging |
+| [Enable the Slurm REST API](docs/slurm-rest-api.md) | Configure `slurmrestd`, issue JWTs, and verify access |
 | [Deployment](docs/deployment.md) | Containers, offline images, reverse proxies, and embedding |
 | [Usage](docs/usage.md) | Credentials, API versions, resource operations, and link parameters |
 | [Architecture](docs/architecture.md) | Shared dashboard, Go backend, and Wails integration |

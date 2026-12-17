@@ -14,7 +14,9 @@ Enable **Deep translation** to display Slurm API field names in the interface la
 
 ## Connections and credentials
 
-Enter a full Slurm REST URL, including any gateway path prefix. **Generate an access token** and **Advanced options** start expanded. You can collapse either section. If your cluster allows users to issue tokens, copy the command, run it on the cluster and paste the JWT into **Access token**. The default lifetime is 24 hours. Selecting **Long-term (no expiry)** changes the command to `scontrol token lifespan=infinite`.
+Ask your administrator for the API base URL or see [Enable the Slurm REST API](slurm-rest-api.md). Include any gateway path prefix in the URL.
+
+**Generate an access token** and **Advanced options** start expanded. You can collapse either section. If your cluster allows users to issue tokens, copy the command, run it on the cluster and paste the JWT into **Access token**. The panel's suggested command requests 24 hours by default. Selecting **Long-term (no expiry)** changes the command to `scontrol token lifespan=infinite`. Choose the shortest lifetime that fits your task and site policy.
 
 The panel checks the JWT format and time claims, then uses read-only cluster operations to verify access. If the endpoint only exposes anonymously readable operations, the panel reports that it could not verify the token.
 

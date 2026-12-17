@@ -2,6 +2,8 @@
 
 [English](../deployment.md)
 
+部署面板前，请先[启用 Slurm REST API](slurm-rest-api.md)，再从面板所在的网络环境[验证 API](slurm-rest-api.md#验证-api)。
+
 ## Go HTTP 服务
 
 从仓库根目录运行 `go run ./apps/server`。服务默认监听 `127.0.0.1:8765`。通过 `--bind` 和 `--port` 可以调整监听地址与端口，通过 `--endpoint` 可以预填 Slurm REST API 地址。完整选项见 `go run ./apps/server --help`。
