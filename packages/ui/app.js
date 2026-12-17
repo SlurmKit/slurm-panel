@@ -1,5 +1,6 @@
+import { summarize } from "./components/confirmation.js";
 import { associationQos } from "./components/association-qos.js";
-import { createTableView, saveTableView, tableScope } from "./components/table-preferences.js";
+import { accountLevel, allPartitions, createTableView, filterLabel, saveTableView, tableScope } from "./components/table-preferences.js";
 import { discoverFields, fieldText, fieldValue, queueFormats } from "./components/table-fields.js";
 import { qosEditor } from "./components/qos.js";
 import { resourcePath, validateRequest } from "./slurm/validation.js";
@@ -577,6 +578,7 @@ async function checkConnection(login, resumePage = null, restored = null) {
     target.version = manual;
     if (!previousPage) {
       foldedAccounts.clear();
+      foldedSearchResults.clear();
       listViews.clear();
       current = null;
       $("#search").value = "";
@@ -1167,7 +1169,7 @@ function drawDistribution(content, rows, key, valueOf, active, apply) {
   const percent = new Intl.NumberFormat(language, {style: "percent", maximumFractionDigits: 1});
   for (const [value, count] of [...counts].sort((a, b) => b[1] - a[1])) {
     const item = el("label");
-    item.title = value ?? t("Unspecified");
+    item.title = filterLabel(value) ?? t("Unspecified");
     const box = el("input");
     box.type = "checkbox";
     box.disabled = value === null;
@@ -1208,7 +1210,8 @@ function columnFilter(title, key, filters) {
   const content = el("div", null, "filter-distribution");
   const clear = actionButton("All", () => apply([]));
   const button = listTool(host, title, "filter", content, clear);
-  const values = filters.view.filters.get(key) || [];
+  const active = filters.view.filters.get(key) || [];
+  const values = active.map(filterLabel);
   button.dataset.filter = key;
   button.title = `${t("Filters")} · ${t(title)}` + (values.length ? ` · ${values.join(", ")}` : "");
   button.setAttribute("aria-label", button.title);
@@ -1223,7 +1226,7 @@ function columnFilter(title, key, filters) {
     if (button.getAttribute("aria-expanded") !== "true") return;
     const rows = filters.getRows(key);
     clear.textContent = `${t("All")} (${rows.length.toLocaleString(language)})`;
-    drawDistribution(content, rows, key, filters.valueOf, values, apply);
+    drawDistribution(content, rows, key, filters.valueOf, active, apply);
   });
   return host;
 }
@@ -1340,7 +1343,7 @@ function listTools(filters, choices, fields, keys, view, valueOf, refresh, reset
     chips.replaceChildren();
     for (const [key, values] of view.filters) {
       for (const value of values) {
-        const label = t(titles.get(key)) + " · " + value;
+        const label = t(titles.get(key)) + " · " + filterLabel(value);
         const chip = actionButton("Remove", () => {
           apply(key, values.filter(item => item !== value));
           filterButton.focus({preventScroll: true});
@@ -1381,7 +1384,7 @@ function listTools(filters, choices, fields, keys, view, valueOf, refresh, reset
         filterList.replaceChildren(heading, content);
         drawDistribution(content, rows, key, valueOf, view.filters.get(key), choose);
       });
-      field.append(el("span", view.filters.get(key)?.join(", ") || t("All")), uiIcon("arrow"));
+      field.append(el("span", view.filters.get(key)?.map(filterLabel).join(", ") || t("All")), uiIcon("arrow"));
       filterList.append(field);
     }
     positionListTool();
@@ -1490,6 +1493,10 @@ function mainView() {
   return listView(current,current==="jobs"?jobColumns.map(f=>f[0]):mainKeys[current]);
 }
 function mainValue(row,key) {
+  if (current === "associations") {
+    if (key === "user") return row.user || accountLevel;
+    if (key === "partition") return row.partition || allPartitions;
+  }
   const i = mainKeys[current]?.indexOf(key) ?? -1;
   return i < 0 ? fieldValue(row,key) : cells(row)[i];
 }
@@ -1964,6 +1971,8 @@ function nodeMaintenanceActions(row, td, path) {
 }
 let accountGroups = null;
 const foldedAccounts = new Set();
+const foldedSearchResults = new Set();
+let accountQuery = "";
 function buildAccountGroups(accounts, links) {
   const records = new Map(accounts.map(row => [row.name, row]));
   const linked = new Set(), groups = new Map();
@@ -1996,25 +2005,50 @@ function buildAccountGroups(accounts, links) {
     return { cluster, roots };
   });
 }
-function renderAccountTree(body, query, fields) {
+function accountMatches(query, view) {
   const matches = text => String(text || "").toLowerCase().includes(query);
+  const names = new Set();
+  const hits = new Set();
+  const visible = new Set();
+  function visit(item, all) {
+    const subtree = all || matches(item.name);
+    const members = item.members.filter(m => subtree || matches(m.user) || matches(m.partition));
+    const match = subtree || members.length || matches(item.record?.organization) || matches(item.record?.description);
+    if (match) names.add(item.name);
+    if (match && matchesFilters(view, item.record || {}, mainValue)) {
+      hits.add(item.name);
+      visible.add(item);
+      for (const member of members) visible.add(member);
+    }
+    for (const child of item.children) {
+      visit(child, subtree);
+      if (visible.has(child)) visible.add(item);
+    }
+  }
+  for (const {cluster, roots} of accountGroups) {
+    for (const root of roots) visit(root, matches(cluster));
+  }
+  return { names, visible, count: hits.size };
+}
+function renderAccountTree(body, query, fields, visible) {
+  if (accountQuery !== query) foldedSearchResults.clear();
+  accountQuery = query;
+  const folded = query ? foldedSearchResults : foldedAccounts;
   const view = mainView();
-  const matchesAccount = item => matchesFilters(view, item.record || {}, mainValue);
   const entries = [];
   function append(name, depth, key, expandable, columns, actions, record) {
     entries.push({ name, depth, key, expandable, columns, actions, record });
-    return !expandable || query || !foldedAccounts.has(key);
+    return !expandable || !folded.has(key);
   }
   function paint({name, depth, key, expandable, columns, actions, record}) {
     const row = el("tr"), cell = el("td");
     cell.style.paddingInlineStart = (12 + depth * 16) + "px";
     if (expandable) {
-      const open = Boolean(query) || !foldedAccounts.has(key);
+      const open = !folded.has(key);
       const toggle = actionButton(name, () => {
-        if (open) foldedAccounts.add(key); else foldedAccounts.delete(key);
+        if (open) folded.add(key); else folded.delete(key);
         render();
       });
-      toggle.disabled = Boolean(query);
       toggle.className = "tree-toggle";
       toggle.setAttribute("aria-expanded", String(open));
       cell.append(toggle);
@@ -2030,29 +2064,22 @@ function renderAccountTree(body, query, fields) {
     row.append(actionsCell);
     body.append(row);
   }
-  function matchItem(item) {
-    return [item.name, item.record?.organization, item.record?.description].some(matches)
-      || item.members.some(m => matches(m.user) || matches(m.partition));
-  }
-  function visible(item, all) { return (matchesAccount(item) && (all || matchItem(item))) || item.children.some(child=>visible(child,all)); }
   const siblings = items => sortList([...items],view,(item,k)=>k==="name"?item.name:item.record?.[k]);
-  function branch(item, cluster, depth, all) {
-    if (!visible(item,all)) return;
+  function branch(item, cluster, depth) {
+    if (!visible.has(item)) return;
     const expanded = append(item.name, depth, JSON.stringify([cluster, item.name]),
       item.children.length || item.members.length,
       [item.record?.organization, item.record?.description],
       item.record && (td => rowActions(item.record, td)), item.record);
     if (!expanded) return;
-    const subtree = all || matches(item.name);
-    for (const child of siblings(item.children)) branch(child, cluster, depth + 1, subtree);
-    for (const m of item.members) if (matchesAccount(item) && (subtree || matches(m.user) || matches(m.partition)))
+    for (const child of siblings(item.children)) branch(child, cluster, depth + 1);
+    for (const m of item.members) if (visible.has(m))
       append(m.user, depth + 1, "", false, [t("Member"), m.partition], null);
   }
   for (const {cluster, roots} of accountGroups) {
-    const all = !query || matches(cluster);
-    if (!roots.some(item=>visible(item,all))) continue;
+    if (!roots.some(item => visible.has(item))) continue;
     if (append(cluster || t("No cluster association"), 0, JSON.stringify([cluster]), true, ["", ""], null)) {
-      for (const item of siblings(roots)) branch(item, cluster, 1, all);
+      for (const item of siblings(roots)) branch(item, cluster, 1);
     }
   }
   const items = mainPage(entries, view, query);
@@ -2069,7 +2096,6 @@ function renderAccountTree(body, query, fields) {
     parents.forEach(paint);
   }
   items.forEach(paint);
-  return entries.length;
 }
 function createPager(wrap, refresh) {
   const pager = $("#listPagerTemplate").content.firstElementChild.cloneNode(true);
@@ -2137,7 +2163,8 @@ function matchingRows(source, view, query, valueOf, matchesQuery) {
 function render() {
   const query = $("#search").value.toLowerCase().trim();
   const view = mainView(), fields = renderedFields(mainFilterControls.fields, view);
-  const {rows, filterRows} = matchingRows(data, view, query, mainValue, row =>
+  const tree = current === "accounts" && accountGroups ? accountMatches(query, view) : null;
+  const {rows, filterRows} = matchingRows(data, view, query, mainValue, row => tree ? tree.names.has(row.name) :
     cells(row).join(" ").toLowerCase().includes(query) ||
     fields.some(([key]) => String(jobText(row, key)).toLowerCase().includes(query)));
   const header=el("tr");
@@ -2148,7 +2175,8 @@ function render() {
     accounts: "Total accounts", users: "Total users", jobs: "Total jobs",
     nodes: "Total nodes", partitions: "Total partitions", associations: "Total associations",
   };
-  const stats = [[t(totals[current]), rows.length]];
+  const total = tree ? tree.count : rows.length;
+  const stats = [[t(totals[current]), total]];
   if (isQueue) {
     // Each shortcut shows how many rows would match after switching states.
     const jobs = filterRows("job_state");
@@ -2184,11 +2212,11 @@ function render() {
       return box;
     }),
   );
-  $("#count").textContent = rows.length + t(" records");
+  $("#count").textContent = total + t(" records");
   const body = $("#summaryTable tbody");
   body.replaceChildren();
-  if (current === "accounts" && accountGroups) {
-    $("#count").textContent = renderAccountTree(body, query, fields) + t(" records");
+  if (tree) {
+    renderAccountTree(body, query, fields, tree.visible);
   } else for (const row of mainPage(rows, view, query)) {
     const tr = el("tr");
     fields.forEach(([key]) => {
@@ -2201,7 +2229,7 @@ function render() {
         const badge = el("span", value, "state");
         badge.dataset.state = String(value).split(",")[0];
         td.append(badge);
-      } else td.textContent = value ?? "—";
+      } else td.textContent = filterLabel(value) ?? "—";
       tr.append(td);
     });
     const actions = el("td");
@@ -2346,7 +2374,7 @@ function showAssociationQos(row, edit, item) {
     changed: markChanged,
   });
   panel.addEventListener("toggle", () => {
-    if (dialog.dataset.changed !== "yes" && edit)
+    if (panel.isConnected && dialog.dataset.changed !== "yes" && edit)
       $("#runOperation").hidden = panel.querySelector(".restore-qos").open;
   }, true);
   $("#bodyFields").prepend(panel);
@@ -2497,7 +2525,11 @@ $("#taskDialog").onclose = () => {
     }
   }
 };
+let dialogGeneration = 0;
 function choose(o, record) {
+  dialogGeneration++;
+  delete $("#taskDialog").dataset.changed;
+  $("#runOperation").disabled = false;
   $("#taskScroll").scrollTop = 0;
   selected = o;
   $("#runOperation").hidden = false;
@@ -2615,7 +2647,7 @@ $("#request").addEventListener("invalid", event => {
 $("#request").onsubmit = (e) => {
   e.preventDefault();
   const o = selected;
-  if (!o || $("#runOperation").hidden || $(".restore-qos[open]")) return;
+  if (!o || $("#runOperation").hidden || $(".restore-qos[open], .association-qos[aria-busy=true]")) return;
   let path = o.path,
     body, changes;
   const query = new URLSearchParams();
@@ -2645,12 +2677,15 @@ $("#request").onsubmit = (e) => {
     return;
   }
   if (query.size) path += "?" + query;
+  const generation = dialogGeneration;
+  const isActive = () => generation === dialogGeneration && selected === o && $("#taskDialog").open;
   const execute = async () => {
-    $("#request button.primary").disabled = true;
+    if (!isActive()) return;
+    $("#runOperation").disabled = true;
     message("");
     try {
       const result = describe(o).confirm ? await call(path, o.method, body) : await read(path);
-      if (selected === o) {
+      if (isActive()) {
         if ($(".association-qos") && body?.associations && !result?.warnings?.length) {
           $("#taskDialog").dataset.changed = "yes";
           $("#taskDialog").close();
@@ -2666,11 +2701,11 @@ $("#request").onsubmit = (e) => {
         if (describe(o).confirm) $("#taskDialog").dataset.changed = "yes";
       }
     } catch (err) {
-      if (selected === o) {
+      if (isActive()) {
         taskFeedback(err.message, "error");
       }
     } finally {
-      $("#request button.primary").disabled = false;
+      if (isActive()) $("#runOperation").disabled = false;
     }
   };
   if (!describe(o).confirm) execute();
@@ -2687,14 +2722,6 @@ $("#request").onsubmit = (e) => {
       execute,
     );
 };
-function summarize(value, prefix = "") {
-  if (value === undefined) return [];
-  if (value !== null && typeof value === "object")
-    return Object.entries(value).flatMap(([k, v]) =>
-      summarize(v, prefix ? prefix + "." + apiField(k) : apiField(k)),
-    );
-  return [prefix + " = " + String(value)];
-}
 const recordColumns = {
   reservations: ["name", "partition", "node_list", "start_time", "end_time"],
   licenses: ["LicenseName", "Total", "Used", "Free"],

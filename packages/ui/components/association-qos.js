@@ -85,34 +85,44 @@ export function associationQos({ row, rows, op, read, writable, restore, changed
     apiRules = rules;
     render();
   });
+  function staleAssociation() {
+    changed();
+    throw Error(t('Association changed. Reopen and review it.'));
+  }
   async function snapshot() {
     const result = await read(op.path);
     const items = result.associations || [];
     const matches = items.filter(item => sameAssociation(item, row));
     const current = matches[0];
-    if (result.warnings?.length || matches.length !== 1 || current.id !== row.id || current.default?.qos !== defaultQos ||
-        !sameQos(parentAssociation(current, items)?.qos, parent.qos)) throw Error(t('Association changed. Reopen and review it.'));
+    if (result.warnings?.length) throw Error(t('Inheritance unverified. Check the local rules and effective QoS.'));
+    if (matches.length !== 1 || current.id !== row.id || current.default?.qos !== defaultQos ||
+        !sameQos(parentAssociation(current, items)?.qos, parent.qos)) staleAssociation();
     return current;
   }
   verify.onclick = async () => {
     verify.disabled = input.disabled = true;
+    section.setAttribute('aria-busy', 'true');
     status.textContent = t('Loading…');
     const direct = Boolean(restore && apiRules && !submitted);
     try {
       if (direct) {
         const current = await snapshot();
-        if (!sameQos(current.qos, row.qos)) throw Error(t('Association changed. Reopen and review it.'));
+        if (!sameQos(current.qos, row.qos)) staleAssociation();
         const latest = await readRules(op, current, read);
-        if (JSON.stringify(latest) !== JSON.stringify(apiRules)) throw Error(t('Association changed. Reopen and review it.'));
+        if (JSON.stringify(latest) !== JSON.stringify(apiRules)) staleAssociation();
         submitted = true;
         await restore();
       }
-      changed();
       const current = await snapshot();
       effective.textContent = current.qos.join(', ') || '—';
-      apiRules = await readRules(op, current, read).catch(() => undefined);
-      const rules = apiRules || (!direct && parseRawLine(current, input.value));
-      if (!sameQos(current.qos, parent.qos) || !rules?.inherited) throw Error(t('Inheritance unverified. Check the local rules and effective QoS.'));
+      const latest = await readRules(op, current, read).catch(() => undefined);
+      const rules = latest || (!direct && parseRawLine(current, input.value));
+      if (!sameQos(current.qos, parent.qos) || !rules?.inherited) {
+        if (!sameQos(current.qos, row.qos) || (latest && apiRules && JSON.stringify(latest) !== JSON.stringify(apiRules)))
+          staleAssociation();
+        throw Error(t('Inheritance unverified. Check the local rules and effective QoS.'));
+      }
+      changed();
       inspect.hidden = true;
       source.textContent = describeRules(rules);
       restoreBox.hidden = true;
@@ -124,6 +134,7 @@ export function associationQos({ row, rows, op, read, writable, restore, changed
       }
       status.textContent = error.message;
     } finally {
+      section.removeAttribute('aria-busy');
       verify.disabled = false;
       input.disabled = false;
     }

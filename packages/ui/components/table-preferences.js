@@ -1,3 +1,21 @@
+import { t } from "../i18n/index.js";
+
+// NUL cannot occur in a Slurm user or partition name.
+export const accountLevel = "\0account";
+export const allPartitions = "\0all-partitions";
+
+export function filterLabel(value) {
+  if (value === accountLevel) return t("Account level");
+  if (value === allPartitions) return t("All partitions");
+  return value;
+}
+
+function migrateAssociationFilter(key, value) {
+  if (key === "user" && ["Account level", "账户级"].includes(value)) return accountLevel;
+  if (key === "partition" && ["All partitions", "所有分区"].includes(value)) return allPartitions;
+  return value;
+}
+
 // Use a separate namespace for every cluster and credential, including unsaved logins.
 export async function tableScope(profile) {
   if (globalThis.crypto?.subtle && profile.token) {
@@ -18,15 +36,17 @@ export function createTableView(defaults, storageKey) {
     if (Array.isArray(saved.columns)) {
       view.selectedColumns = new Set([defaults[0], ...saved.columns.filter(key => typeof key === "string")]);
     }
+    const migrate = storageKey.endsWith(".associations") && !saved.stableFilters;
     for (const [key, values] of Object.entries(saved.filters || {})) {
       if (Array.isArray(values) && values.length && values.every(value => typeof value === "string")) {
-        view.filters.set(key, values);
+        view.filters.set(key, migrate ? [...new Set(values.map(value => migrateAssociationFilter(key, value)))] : values);
       }
     }
     if (typeof saved.sort === "string") view.sort = saved.sort;
     if (saved.direction === -1) view.direction = -1;
     if ([25, 50, 100].includes(saved.pageSize)) view.pageSize = saved.pageSize;
     if (typeof saved.search === "string") view.search = saved.search;
+    if (migrate) saveTableView(view);
   } catch {
     // Keep the in-memory view usable when storage is disabled or malformed.
   }
@@ -38,6 +58,7 @@ export function saveTableView(view) {
   try {
     localStorage.setItem(view.storageKey, JSON.stringify({
       columns: view.selectedColumns && [...view.selectedColumns],
+      stableFilters: true,
       filters: Object.fromEntries(view.filters),
       sort: view.sort,
       direction: view.direction,

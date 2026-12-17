@@ -5,6 +5,7 @@ import { jobFilters, jobRequirements, requiredInputs } from "../slurm/validation
 export function bodyEditor(root, schema, resolve, translate, initial, resource = "", loadQos) {
   const reservation = ["slurm/reservation", "slurm/reservations"].includes(resource);
   const submission = resource === "slurm/job/submit";
+  const sharedScript = submission && resolve(schema).properties?.script;
   const jobRequest = submission || resource === "slurm/job/allocate";
   // Some Slurm versions describe these inputs without listing them in required.
   const primaryFields = {
@@ -295,7 +296,9 @@ export function bodyEditor(root, schema, resolve, translate, initial, resource =
         }
       }
       parent.append(rows);
-      const keys = Object.keys(props).filter(k => !resolve(props[k]).readOnly);
+      // Slurm applies the top-level script to the first component, including after reordering.
+      const useSharedScript = sharedScript && (container === "job" || container === "jobs");
+      const keys = Object.keys(props).filter(k => !(useSharedScript && k === "script") && !resolve(props[k]).readOnly);
       const active = new Set([...requiredFields, ...Object.keys(value || {})]);
       for (const k of active) if (keys.includes(k)) add(k, value?.[k], false, rows);
       let primary = parent === root ? primaryFields[resource] || [] : [];

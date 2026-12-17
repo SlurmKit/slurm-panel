@@ -1,4 +1,6 @@
 export default {
+  "The batch script conflicts with the first job script. Provide only one script.": "顶层脚本与首个作业脚本冲突，请只保留一份脚本。",
+  "Clear value": "清空此项",
   "Slurm rejected the combination of URL query parameters and a JSON body. Send only one of them.": "Slurm 拒绝了同时包含 URL 查询参数和 JSON 请求体的请求。请只使用其中一种方式提交。",
   "Effective QoS": "有效 QoS",
   "Default QoS": "默认 QoS",

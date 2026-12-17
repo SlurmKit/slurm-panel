@@ -43,6 +43,10 @@ function validateJobs(body, submit) {
     const prefix = components ? `#${index + 1} · ` : "";
     const external = job.flags?.includes("EXTERNAL_JOB");
     if (!job.script?.trim()) delete job.script;
+    if (submit && index === 0 && body.script && job.script) {
+      if (body.script !== job.script) throw Error(t("The batch script conflicts with the first job script. Provide only one script."));
+      delete job.script;
+    }
     const script = (index === 0 && body.script) || job.script;
     if (external && script) throw Error(prefix + t("Remove the script for an external job."));
     if (submit && !index && !external && !script) throw Error(t("Enter a batch script."));

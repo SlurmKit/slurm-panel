@@ -16,6 +16,8 @@ function compareVersion(a, b) {
     if (x[i] !== y[i]) return (y[i] || 0) - (x[i] || 0);
   return 0;
 }
+const bodyOnlyWrites = new Set(["qos", "clusters", "wckeys", "users_association"]);
+
 export function catalog(doc) {
   return Object.entries(doc.paths || {})
     .flatMap(([path, item]) => {
@@ -32,15 +34,16 @@ export function catalog(doc) {
           : serverPath.replace(/\/$/, "") + path;
         const version = route.match(pattern)?.[1];
         if (!version) return [];
-        // Slurm advertises the QoS search filters on POST too, but rejects a query alongside JSON.
-        const qosWrite = key === "post" && op.requestBody && route.replace(/\/$/, "") === `/slurmdb/${version}/qos`;
+        // These slurmdbd endpoints advertise search filters on POST but reject queries alongside JSON.
+        const resource = route.match(/^\/slurmdb\/v[\d.]+\/([^/]+)\/?$/)?.[1];
+        const bodyOnly = key === "post" && op.requestBody && bodyOnlyWrites.has(resource);
         const params = new Map();
         for (const entry of [
           ...(item.parameters || []),
           ...(op.parameters || []),
         ]) {
           const p = resolveSchema(entry, doc);
-          if (qosWrite && p.in === "query") continue;
+          if (bodyOnly && p.in === "query") continue;
           params.set(p.in + "." + p.name, p);
         }
         return [
