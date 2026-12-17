@@ -66,6 +66,15 @@ Vary: Origin
 
 1. 访问面板域名下的 `/settings`，确认版本号和 `"forwarding":false`。打开 `/#/settings` 可进入界面设置页。
 2. 进入「连接」，填写 API 地址和个人 JWT。只在可信站点输入凭据，避免将令牌放入仓库、Worker 配置或链接。
-3. 打开「首页」和「作业队列」。在浏览器开发者工具的网络面板中，确认 Slurm 请求发往 API 域名。若 `OPTIONS` 返回 `401`，检查网关的预检处理。若携带凭据的请求返回 `401`，检查 JWT 是否有效，以及网关是否转发了 `X-SLURM-USER-TOKEN`。
+3. 打开「首页」和「作业队列」。在浏览器开发者工具的网络面板中，确认 Slurm 请求发往 API 域名并返回集群数据。
 
 [workers.dev 地址](https://developers.cloudflare.com/workers/configuration/routing/workers-dev/)默认公开。如需限制面板访问，可为站点配置 Cloudflare Access，并检查所有已启用的部署地址。Slurm API 的访问权限需要单独保护。
+
+## 排查连接问题
+
+| 现象 | 检查方法 |
+| --- | --- |
+| 浏览器提示网络权限不足，网关没有收到请求 | Chrome 可能会请求访问[局域网或本机服务](https://developer.chrome.com/docs/modern-web-guidance/guides/security/local-network-access)的权限。确认面板可信后，打开该站点的[网站设置](https://support.google.com/chrome/answer/114662?hl=zh-Hans)，允许所需的网络访问并刷新页面。 |
+| `OPTIONS` 返回 `401` 或 `403` | 核对面板来源、允许的方法和请求头，在 JWT 校验前处理已获准的预检请求。 |
+| 一次匿名 `GET /openapi/v3` 返回 `401`，但面板连接成功 | 这是正常现象。登录时面板还会匿名请求一次，确认接口是否要求身份验证。 |
+| **携带** `X-SLURM-USER-TOKEN` 的请求返回 `401` | 检查令牌是否过期、所选集群是否正确、网关是否转发令牌请求头。反馈问题时请隐去令牌。 |

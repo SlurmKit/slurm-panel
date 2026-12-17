@@ -66,6 +66,15 @@ Allow additional methods such as `POST` and `DELETE` only for operations your ga
 
 1. Open `/settings` on the deployed origin. Check the version and `"forwarding":false`. Open `/#/settings` for the settings page.
 2. Open **Connections** and enter the API URL and your personal JWT. Keep tokens out of the repository, Worker configuration and URLs. Only enter credentials on a deployment you trust.
-3. Open **Home** and **Job queue**. In the browser's Network panel, Slurm requests should go to the API host. If `OPTIONS` returns `401`, adjust the gateway's preflight handling. If the authenticated request returns `401`, check the JWT and whether the gateway forwards `X-SLURM-USER-TOKEN`.
+3. Open **Home** and **Job queue**. In the browser's Network panel, check that Slurm requests go to the API host and return cluster data.
 
 A [workers.dev address](https://developers.cloudflare.com/workers/configuration/routing/workers-dev/) is public by default. For a restricted panel, configure Cloudflare Access for the site and check all enabled deployment URLs. Protect the Slurm API separately.
+
+## Troubleshoot a connection
+
+| Symptom | What to check |
+| --- | --- |
+| The browser reports a network permission error and the gateway receives nothing | Chrome may ask before a public site can reach the [local network or a service on your computer](https://developer.chrome.com/docs/modern-web-guidance/guides/security/local-network-access). For a trusted panel, open its [site settings](https://support.google.com/chrome/answer/114662?hl=en), allow access to the required network and reload. |
+| `OPTIONS` returns `401` or `403` | Check the exact origin, allowed methods and request headers. Handle approved preflight requests before JWT validation. |
+| One anonymous `GET /openapi/v3` returns `401` but the panel connects | This is expected. During sign-in the panel also checks whether the endpoint requires authentication. |
+| A request **with** `X-SLURM-USER-TOKEN` returns `401` | Check token expiry, cluster selection and header forwarding. Avoid copying the token into a support request. |
