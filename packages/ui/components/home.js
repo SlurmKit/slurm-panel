@@ -12,14 +12,19 @@ function label(tag, text, className) {
 export function renderHome(container, { connected, icon, openConnections, showCommand, submit, visit, available, queries, read }) {
   const updates = [];
   container.replaceChildren();
-  const shortcuts = label("div", "", "sheet home-links");
+  const shortcuts = label("div", "", "sheet home-links " + (connected ? "home-actions" : "home-guide"));
   const resources = document.createDocumentFragment();
   function shortcut(symbol, title, description, action) {
     const button = label("button", "");
     button.type = "button";
-    const text = label("span", "");
-    text.append(label("strong", t(title)), label("small", t(description)));
-    button.append(icon(symbol), text, icon("arrow"));
+    if (connected) {
+      button.title = t(description);
+      button.append(icon(symbol), label("span", t(title)));
+    } else {
+      const text = label("span", "");
+      text.append(label("strong", t(title)), label("small", t(description)));
+      button.append(icon(symbol), text, icon("arrow"));
+    }
     button.onclick = action;
     shortcuts.append(button);
   }
@@ -67,7 +72,7 @@ export function renderHome(container, { connected, icon, openConnections, showCo
         });
       }
     }
-    container.append(label("h2", t("Quick actions")));
+    shortcuts.append(label("h2", t("Quick actions")));
     if (submit) shortcut("play", "Submit job", "Choose a partition and run a batch script.", submit);
     if (available("jobs")) shortcut("jobs", "Job queue", "Track running and pending jobs.", () => visit("jobs"));
     if (available("history")) shortcut("clock", "Job history", "Review completed jobs and their exit status.", () => visit("history"));

@@ -2378,24 +2378,46 @@ th[aria-sort="descending"] button[data-sort]::after { content: "↓"; opacity: 1
 #home .home-welcome h2 { font-size: clamp(22px, 3vw, 30px); margin: 16px 0 0; font-weight: 500; }
 .home-welcome p { color: var(--muted); max-width: 48ch; margin: 6px 0 22px; }
 .home-links button {
-  width: 100%;
   display: flex;
   align-items: center;
-  text-align: start;
-  gap: 16px;
-  padding: 18px 22px;
   border: none;
   background: transparent;
 }
-.home-links button:first-child { border-radius: 20px 20px 0 0; }
-.home-links button:last-child { border-radius: 0 0 20px 20px; }
-.home-links button:only-child { border-radius: 20px; }
-.home-links button + button { border-top: 1px solid var(--line); }
 .home-links button:hover, .home-stats button:hover { background: var(--hover); }
 .home-links .icon:first-child { color: var(--blue); }
-.home-links .icon:last-child { margin-inline-start: auto; color: var(--muted); }
-.home-links strong { font-weight: 550; }
-.home-links small, .home-stats small { display: block; color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+.home-guide button { width: 100%; text-align: start; gap: 16px; padding: 18px 22px; }
+.home-guide button:first-child { border-radius: 20px 20px 0 0; }
+.home-guide button:last-child { border-radius: 0 0 20px 20px; }
+.home-guide button + button { border-top: 1px solid var(--line); }
+.home-guide .icon:last-child { margin-inline-start: auto; color: var(--muted); }
+.home-guide strong { font-weight: 550; }
+.home-guide small, .home-stats small { display: block; color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+.home-actions {
+  container: actions / inline-size;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 6px;
+}
+.home-stats + .home-actions { margin-top: 12px; }
+#home .home-actions h2 { font-size: 14px; margin: 0 14px; }
+.home-actions button {
+  flex: 1 0 0;
+  justify-content: center;
+  gap: 8px;
+  padding: 6px 8px;
+  min-height: 42px;
+  border-radius: 16px;
+  font-weight: 500;
+}
+.home-actions .icon { width: 17px; height: 17px; }
+@container actions (max-width: 650px) {
+  #home .home-actions h2 { flex-basis: 100%; margin: 4px 10px 0; }
+}
+@container actions (max-width: 520px) {
+  .home-actions button { flex-basis: calc(50% - 2px); justify-content: start; padding-inline: 10px; }
+}
 .home-stats { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(210px,100%),1fr)); gap: 12px; }
 .home-stats button { border: none; text-align: start; }
 .home-stats small { grid-column: 1 / -1; margin-top: 8px; }
@@ -2505,7 +2527,7 @@ th[aria-sort="descending"] button[data-sort]::after { content: "↓"; opacity: 1
   .home-stats .metric span { font-size: 14px; }
   .home-stats small { margin: 0; }
   .home-gres { --gres-inset: 15px; }
-  .home-links button { gap: 12px; padding: 15px; }
+  .home-guide button { gap: 12px; padding: 15px; }
 }
 
 /* Large uses the base styles. Keep the original compact dimensions for Small. */
@@ -2548,11 +2570,14 @@ html[data-layout-size="medium"] {
   }
 
   #home { margin-top: 13px; }
-  #home h2, #preferences h2 { margin-block: 21px 9px; }
+  #home > h2, #preferences h2 { margin-block: 21px 9px; }
   .home-welcome { padding-block: clamp(20px, 3.25vh, 34px); }
   .home-welcome .icon { width: 56px; height: 56px; padding: 12px; }
-  .home-links button, .profile-row { padding: 13px 18px; gap: 14px; }
-  .home-links small, .home-stats small { font-size: 12.5px; }
+  .home-guide button, .profile-row { padding: 13px 18px; gap: 14px; }
+  .home-guide small, .home-stats small { font-size: 12.5px; }
+  .home-stats + .home-actions { margin-top: 10px; }
+  .home-actions { border-radius: 18px; }
+  .home-actions button { min-height: 37px; }
   .home-stats small { margin-top: 6px; }
   .home-gres { --gres-inset: 17px; margin-top: 10px; border-radius: 18px; }
   .home-gres thead { --gres-pad: 10px; }
@@ -2666,11 +2691,14 @@ html[data-layout-size="small"] {
     #settingsButton .icon { width: 18px; height: 18px; }
   }
 
-  #home h2, #preferences h2 { margin-block: 14px 6px; }
+  #home > h2, #preferences h2 { margin-block: 14px 6px; }
   .home-welcome { padding-block: 14px; }
   .home-welcome .icon { width: 44px; height: 44px; padding: 9px; }
-  .home-links button, .profile-row { padding: 8px 16px; gap: 12px; }
-  .home-links small, .home-stats small { font-size: 12px; }
+  .home-guide button, .profile-row { padding: 8px 16px; gap: 12px; }
+  .home-guide small, .home-stats small { font-size: 12px; }
+  .home-stats + .home-actions { margin-top: 7px; }
+  .home-actions { padding: 4px; border-radius: 15px; }
+  .home-actions button { min-height: 34px; border-radius: 12px; }
   .home-stats small { margin-top: 5px; }
   .home-gres { --gres-inset: 14px; margin-top: 7px; border-radius: 15px; }
   .home-gres thead { --gres-pad: 7px; }

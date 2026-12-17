@@ -40,6 +40,12 @@ Check the account and Worker name before deploying. If that name is already in u
 
 [The build script](../scripts/build-workers.mjs) recreates `dist/workers/` with the UI files, [response headers](../deploy/cloudflare/_headers) and a static `/settings` response. The response reads its version from `VERSION` and sets `forwarding` to `false`. Wrangler uses `npx` to run a pinned version of [esbuild](https://esbuild.github.io/) and bundle the dashboard into a single entry script. The first build needs npm registry access. No Go installation, Worker secrets or Slurm tokens are required.
 
+## Live demo
+
+The [demo link](https://slurm-panel.vktest.workers.dev/demo) opens a separate static page at `/demo`. Only that page requests a temporary administrator session from `https://slurm-panel-demo.vktest.workers.dev/session`. The browser opens the [prefilled connection form](usage.md#prefill-a-connection) without sending the token to the panel server. Select **Connect to cluster** to continue. Each visit creates an isolated session that expires after two hours.
+
+The normal panel entry at `/` does not request a demo session. The demo service is hosted separately. Deploying the panel does not deploy a copy of that service.
+
 ## Connect the API gateway
 
 Use the panel's exact origin, including the scheme and any non-default port. Omit paths and hash fragments. For example, the following request tests an authenticated browser read without sending a JWT. Replace both example hostnames and include any gateway path prefix.

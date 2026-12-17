@@ -4,7 +4,7 @@
 
 Slurm Panel 是面向 [Slurm Workload Manager](https://slurm.schedmd.com/) 的现代化桌面和 Web 管理面板。它读取集群的 OpenAPI 定义，将 `slurmrestd` 接口转化为可筛选的资源列表、详情页和带校验的操作表单。
 
-[核心特性](#核心特性) · [操作演示](#操作演示) · [快速开始](#快速开始) · [文档](#文档) · [English](README.md)
+[**在线体验**](https://slurm-panel.vktest.workers.dev/demo) · [核心特性](#核心特性) · [操作演示](#操作演示) · [快速开始](#快速开始) · [文档](#文档) · [English](README.md)
 
 ## 下载 · v0.4.0
 
@@ -33,7 +33,9 @@ Slurm Panel 是面向 [Slurm Workload Manager](https://slurm.schedmd.com/) 的�
 
 ## 操作演示
 
-连接集群后，在[**分区**](docs/images/web-partitions-zh-CN.png)中查看 `gpu-h100` 的节点范围。进入[**计算节点**](docs/images/web-nodes-zh-CN.png)搜索 `h100-0033`，打开 **节点详情** 查看已分配的 GPU 编号。
+[打开在线演示](https://slurm-panel.vktest.workers.dev/demo)，点击 **连接集群** 即可进入首页。每位访客都有独立的两小时管理员会话，可以展开 **GPU** 对比不同型号的用量，也可以试着提交作业，操作不会影响其他访客。请只使用示例数据。
+
+下方演示了如何在[**分区**](docs/images/web-partitions-zh-CN.png)中查看节点范围，在[**计算节点**](docs/images/web-nodes-zh-CN.png)中搜索节点，再打开 **节点详情** 查看已分配的 GPU 编号。
 
 ![连接 Slurm 集群、浏览分区并查看 h100-0033 节点的 GPU 分配情况](docs/images/node-tour-zh-CN.gif)
 

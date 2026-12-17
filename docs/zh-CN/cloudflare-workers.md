@@ -40,6 +40,12 @@ npx wrangler deploy
 
 [构建脚本](../../scripts/build-workers.mjs)会重新生成 `dist/workers/`，其中包含界面文件、[响应头配置](../../deploy/cloudflare/_headers)和静态的 `/settings` 响应。版本号取自 `VERSION`，`forwarding` 固定为 `false`。Wrangler 通过 `npx` 调用固定版本的 [esbuild](https://esbuild.github.io/)，将面板模块合并为一个入口脚本。首次构建需要访问 npm 软件源，无需安装 Go，也不需要配置 Worker 密钥或 Slurm 令牌。
 
+## 在线演示
+
+[在线体验](https://slurm-panel.vktest.workers.dev/demo)使用独立的 `/demo` 静态页面。只有打开该页面，浏览器才会向 `https://slurm-panel-demo.vktest.workers.dev/session` 申请临时管理员会话。浏览器会[预填连接信息](usage.md#预填连接信息)，令牌不会发送到面板服务器。点击「连接集群」即可进入首页。每次访问都会创建独立会话，有效期为两小时。
+
+正常打开面板首页 `/` 不会申请演示会话。演示服务独立运行，部署面板不会同时部署该服务的副本。
+
 ## 配置 API 网关
 
 仅允许面板的确切来源，包括协议、域名和非默认端口，末尾不带路径或哈希片段。以下命令可以在不发送 JWT 的情况下检查跨域预检。请替换两个示例域名，如果使用网关路径前缀，请一并补上。
