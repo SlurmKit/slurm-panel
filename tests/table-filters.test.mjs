@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { fieldText, fieldValue, filterText, filterValues, matchesFilters, unspecified } from '../packages/ui/components/table-fields.js';
 import {
-  clearTableFilters, createTableView, onlyMyJobs, saveTableView, setOnlyMyJobs, setTableFilter, tableScope,
+  clearTableFilters, createGresVisibility, createTableView, onlyMyJobs, saveTableView, setOnlyMyJobs, setTableFilter, tableScope,
 } from '../packages/ui/components/table-preferences.js';
 
 test('allocated nodes expand compressed names and preserve padding and suffixes', () => {
@@ -81,6 +81,7 @@ function mockPreferences(t) {
   const previous = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
   Object.defineProperty(globalThis, 'localStorage', {configurable: true, value: {
     getItem: key => storage.get(key), setItem: (key, value) => storage.set(key, value),
+    removeItem: key => storage.delete(key),
   }});
   t.after(() => {
     if (previous) Object.defineProperty(globalThis, 'localStorage', previous);
@@ -88,6 +89,45 @@ function mockPreferences(t) {
   });
   return storage;
 }
+
+test('Home remembers hidden GRES per cluster and credential, including after a resource disappears', async t => {
+  const storage = mockPreferences(t);
+  const scope = (endpoint, token) => tableScope({endpoint, token, cluster: endpoint, key: token});
+  const first = await scope('one', 'alice');
+  const prefs = createGresVisibility(first);
+  const names = ['gpu', 'fpga', 'mps', 'npu'];
+  assert.deepEqual(names.filter(prefs.visible), names);
+  prefs.set('fpga', false);
+  prefs.only('gpu', ['gpu', 'mps', 'npu']);
+  assert.deepEqual(names.filter(prefs.visible), ['gpu']);
+  prefs.set('npu', true);
+  const restored = createGresVisibility(first);
+  assert.deepEqual([...names, 'nic'].filter(restored.visible), ['gpu', 'npu', 'nic']);
+  for (const other of [await scope('one', 'bob'), await scope('two', 'alice')]) {
+    assert.deepEqual(names.filter(createGresVisibility(other).visible), names);
+  }
+  restored.set('gpu', false);
+  restored.set('npu', false);
+  assert.deepEqual(names.filter(createGresVisibility(first).visible), []);
+  restored.showAll();
+  assert.equal(storage.size, 0);
+  assert.deepEqual(names.filter(createGresVisibility(first).visible), names);
+});
+
+test('GRES visibility tolerates malformed preferences and uses memory when storage is blocked', t => {
+  const storage = mockPreferences(t);
+  storage.set('sample.home/gres', 'broken');
+  assert.ok(createGresVisibility('sample.').visible('gpu'));
+  storage.set('sample.home/gres', JSON.stringify([null, false, 'gpu', ['mps']]));
+  assert.deepEqual(['gpu', 'mps'].filter(createGresVisibility('sample.').visible), ['mps']);
+  Object.defineProperty(globalThis, 'localStorage', {configurable: true, get() { throw Error('blocked'); }});
+  const view = createGresVisibility('sample.');
+  assert.ok(view.visible('gpu'));
+  view.set('gpu', false);
+  assert.ok(!view.visible('gpu'));
+  view.showAll();
+  assert.ok(view.visible('gpu'));
+});
 
 test('queue polling persists per connection and never enables history polling', t => {
   const storage = mockPreferences(t);

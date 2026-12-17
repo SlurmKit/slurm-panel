@@ -2430,10 +2430,51 @@ th[aria-sort="descending"] button[data-sort]::after { content: "↓"; opacity: 1
 }
 .home-gres table { white-space: normal; overflow-wrap: anywhere; text-align: end; }
 #home .home-gres :is(th, td) { border: none; padding: var(--gres-pad, 10px) 10px; }
-.home-gres th { position: static; background: transparent; color: inherit; font-size: inherit; }
+.home-gres th { position: static; z-index: auto; background: transparent; color: inherit; font-size: inherit; }
 .home-gres thead { --gres-pad: 13px; }
 .home-gres thead th { color: var(--muted); font-size: 12px; font-weight: 400; }
 .home-gres th:first-child { text-align: start; }
+.gres-title { display: flex; gap: 6px; align-items: center; }
+.gres-tools { flex: none; }
+.gres-tools .list-toggle {
+  min-height: 28px;
+  padding: 6px;
+  margin-block: -5px;
+  border: 0;
+  color: var(--muted);
+  vertical-align: middle;
+}
+.gres-tools .list-toggle .icon { width: 16px; height: 16px; }
+.gres-tools .list-toggle:is(.customized, [aria-expanded=true]) { color: var(--blue); }
+.gres-tools .list-popup {
+  width: min(312px, calc(100vw - 16px));
+  color: light-dark(#20242a, #e4e6eb);
+  font-size: 13px;
+}
+.gres-choice { display: flex; align-items: center; gap: 4px; border-radius: 10px; }
+.gres-choice label { flex: 1; min-width: 0; padding-inline-end: 4px; }
+.gres-choice label span:first-of-type { flex-shrink: 0; max-width: 80%; }
+.gres-choice .gres-hint {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--muted);
+  font-size: 12px;
+}
+.gres-choice button {
+  flex: none;
+  border: none;
+  border-radius: 16px;
+  padding: 6px 10px;
+  margin-inline-end: 4px;
+  color: var(--blue);
+  background: transparent;
+  font-size: 12px;
+}
+.gres-choice button:hover { background: var(--selected); }
+@media (hover: hover) {
+  .gres-choice:not(:hover, :focus-within) button { opacity: 0; }
+}
 #home .home-gres .gres-heading {
   display: flex;
   align-items: center;
@@ -2451,7 +2492,7 @@ th[aria-sort="descending"] button[data-sort]::after { content: "↓"; opacity: 1
 .home-gres tbody[data-gres="shard"] { --meter: light-dark(#a25b10, #ffbb73); }
 .home-gres tbody tr { border-top: 1px solid var(--line); }
 .home-gres tbody tr:first-child td:nth-child(3) { font-weight: 550; }
-.home-gres button {
+.home-gres tbody button {
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -2461,8 +2502,8 @@ th[aria-sort="descending"] button[data-sort]::after { content: "↓"; opacity: 1
   border: 0;
   border-radius: 12px;
 }
-.home-gres button:hover { background: var(--hover); }
-.home-gres button::after {
+.home-gres tbody button:hover { background: var(--hover); }
+.home-gres tbody button::after {
   content: "";
   width: 5px;
   height: 5px;
@@ -2470,7 +2511,7 @@ th[aria-sort="descending"] button[data-sort]::after { content: "↓"; opacity: 1
   border-width: 0 1.5px 1.5px 0;
   transform: rotate(-45deg);
 }
-.home-gres button[aria-expanded=true]::after { transform: translateY(-1px) rotate(45deg); }
+.home-gres tbody button[aria-expanded=true]::after { transform: translateY(-1px) rotate(45deg); }
 .home-gres .gres-model {
   --gres-pad: 7px;
   background: color-mix(in srgb, var(--field) 62%, var(--surface));
@@ -2503,11 +2544,13 @@ th[aria-sort="descending"] button[data-sort]::after { content: "↓"; opacity: 1
   #home .home-gres .gres-model th { padding-inline-start: calc(var(--gres-inset) + 30px); }
   .home-gres th:nth-child(2):not(.gres-status) { width: 30%; }
 }
-@container gres (max-width: 710px) {
+@container gres (max-width: 760px) {
   .gres-heading span { display: none; }
   .gres-heading abbr { display: inline; }
 }
 @container gres (max-width: 580px) {
+  .gres-heading .icon { display: none; }
+  .gres-title { gap: 2px; }
   .home-gres table, .home-gres :is(thead, tbody) { display: block; }
   .home-gres tr { display: grid; grid-template-columns: 1fr 1.15fr .8fr .5fr; align-items: center; gap: 3px 8px; padding: var(--gres-pad, 8px) var(--gres-inset); }
   .home-gres tr:has(.gres-status) { grid-template-columns: 1fr 1fr; }

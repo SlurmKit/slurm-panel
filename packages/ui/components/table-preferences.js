@@ -27,6 +27,45 @@ export async function tableScope(profile) {
   return `slurm-panel.tables.${profile.cluster}.${profile.key}.`;
 }
 
+// Keep only explicit exclusions. Newly reported GRES should appear automatically.
+export function createGresVisibility(scope) {
+  const key = scope + "home/gres";
+  const hidden = new Set();
+  try {
+    const saved = JSON.parse(localStorage.getItem(key));
+    if (Array.isArray(saved)) {
+      for (const name of saved) if (typeof name === "string") hidden.add(name);
+    }
+  } catch {
+    // Use the default view when storage is unavailable or malformed.
+  }
+  function save() {
+    try {
+      if (hidden.size) localStorage.setItem(key, JSON.stringify([...hidden]));
+      else localStorage.removeItem(key);
+    } catch {
+      // Keep the selection for the current connection.
+    }
+  }
+  return {
+    visible: name => !hidden.has(name),
+    set(name, visible) {
+      if (visible) hidden.delete(name);
+      else hidden.add(name);
+      save();
+    },
+    only(name, names) {
+      for (const other of names) hidden.add(other);
+      hidden.delete(name);
+      save();
+    },
+    showAll() {
+      hidden.clear();
+      save();
+    },
+  };
+}
+
 export function clearTableFilters(view) {
   delete view.priorJobUsers;
   view.filters.clear();

@@ -9,7 +9,7 @@ function label(tag, text, className) {
   return item;
 }
 
-export function renderHome(container, { connected, icon, openConnections, showCommand, submit, visit, available, queries, read }) {
+export function renderHome(container, { connected, icon, openConnections, showCommand, submit, visit, available, queries, read, gresOptions }) {
   const updates = [];
   container.replaceChildren();
   const shortcuts = label("div", "", "sheet home-links " + (connected ? "home-actions" : "home-guide"));
@@ -43,7 +43,7 @@ export function renderHome(container, { connected, icon, openConnections, showCo
       const stats = label("div", "", "home-stats");
       container.append(stats);
       for (const { page, op } of queries) {
-        const gres = page === "nodes" ? homeGres(resources, icon) : null;
+        const gres = page === "nodes" ? homeGres(resources, icon, gresOptions) : null;
         const card = label("button", "", "metric");
         const value = label("strong", "…");
         const note = label("small", t("Loading…"));

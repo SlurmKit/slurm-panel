@@ -6,17 +6,17 @@ Slurm Panel 是面向 [Slurm Workload Manager](https://slurm.schedmd.com/) 的�
 
 [**在线体验**](https://slurm-panel-demo.vktest.workers.dev/demo) · [核心特性](#核心特性) · [操作演示](#操作演示) · [快速开始](#快速开始) · [文档](#文档) · [English](README.md)
 
-## 下载 · v0.4.0
+## 下载 · v0.5.0
 
 | 平台 | 安装包与镜像 |
 | --- | --- |
-| Windows | [x64 (.exe)](https://github.com/SlurmKit/slurm-panel/releases/download/v0.4.0/slurm-panel-desktop-v0.4.0-windows-amd64.exe) |
-| macOS | [Apple Silicon (.zip)](https://github.com/SlurmKit/slurm-panel/releases/download/v0.4.0/slurm-panel-desktop-v0.4.0-macos-arm64.zip) · [Intel (.zip)](https://github.com/SlurmKit/slurm-panel/releases/download/v0.4.0/slurm-panel-desktop-v0.4.0-macos-amd64.zip) |
-| Linux | [amd64 (.deb)](https://github.com/SlurmKit/slurm-panel/releases/download/v0.4.0/slurm-panel-desktop-v0.4.0-linux-amd64.deb) · [arm64 (.deb)](https://github.com/SlurmKit/slurm-panel/releases/download/v0.4.0/slurm-panel-desktop-v0.4.0-linux-arm64.deb) |
-| Docker (Linux amd64) | `docker pull ghcr.io/slurmkit/slurm-panel:0.4.0` |
+| Windows | [x64 (.exe)](https://github.com/SlurmKit/slurm-panel/releases/download/v0.5.0/slurm-panel-desktop-v0.5.0-windows-amd64.exe) |
+| macOS | [Apple Silicon (.zip)](https://github.com/SlurmKit/slurm-panel/releases/download/v0.5.0/slurm-panel-desktop-v0.5.0-macos-arm64.zip) · [Intel (.zip)](https://github.com/SlurmKit/slurm-panel/releases/download/v0.5.0/slurm-panel-desktop-v0.5.0-macos-amd64.zip) |
+| Linux | [amd64 (.deb)](https://github.com/SlurmKit/slurm-panel/releases/download/v0.5.0/slurm-panel-desktop-v0.5.0-linux-amd64.deb) · [arm64 (.deb)](https://github.com/SlurmKit/slurm-panel/releases/download/v0.5.0/slurm-panel-desktop-v0.5.0-linux-arm64.deb) |
+| Docker (Linux amd64) | `docker pull ghcr.io/slurmkit/slurm-panel:0.5.0` |
 | Cloudflare Workers | [![部署到 Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/SlurmKit/slurm-panel) · [部署指南](docs/zh-CN/cloudflare-workers.md) |
 
-[发布说明与 SHA-256 校验文件](https://github.com/SlurmKit/slurm-panel/releases/tag/v0.4.0) · [所有版本](https://github.com/SlurmKit/slurm-panel/releases)
+[发布说明与 SHA-256 校验文件](https://github.com/SlurmKit/slurm-panel/releases/tag/v0.5.0) · [所有版本](https://github.com/SlurmKit/slurm-panel/releases)
 
 **开发版预览** · 首页展示 GPU、NPU、FPGA 和 MPS 共享配额的分配情况。展开 **GPU** 可按型号查看余量。
 
@@ -52,7 +52,7 @@ Slurm Panel 是面向 [Slurm Workload Manager](https://slurm.schedmd.com/) 的�
 使用 Docker 在本机启动 Web 版。
 
 ```sh
-docker run -d -p 127.0.0.1:8765:8765 ghcr.io/slurmkit/slurm-panel:0.4.0
+docker run -d -p 127.0.0.1:8765:8765 ghcr.io/slurmkit/slurm-panel:0.5.0
 ```
 
 打开 <http://127.0.0.1:8765>。Docker Compose 部署、离线安装、源码构建和反向代理配置见[部署指南](docs/zh-CN/deployment.md)。

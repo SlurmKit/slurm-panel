@@ -6,7 +6,7 @@ import { removeEndpoint, takeConnectionLink } from "./components/connection-link
 import { nodeAllocation, renderRecord, stateBadge } from "./components/record-details.js";
 import { associationQos } from "./components/association-qos.js";
 import {
-  accountLevel, allPartitions, clearTableFilters, createTableView, filterLabel, onlyMyJobs, saveTableView,
+  accountLevel, allPartitions, clearTableFilters, createGresVisibility, createTableView, filterLabel, onlyMyJobs, saveTableView,
   setOnlyMyJobs, setTableFilter, tableScope,
 } from "./components/table-preferences.js";
 import {
@@ -653,6 +653,7 @@ async function checkConnection(login, resumePage = null, restored = null) {
     target.key = identity.key;
     target.tableScope = await tableScope(target);
     if (id !== checkId) return;
+    target.gresVisibility = createGresVisibility(target.tableScope);
     target.name = $("#profileName").value.trim() || identity.name || "";
     const previousPage = sameProfile(connection, target) ? current : null;
     target.version = manual;
@@ -953,6 +954,7 @@ function showHome(stale, signal) {
   $("#refresh").hidden = !queries.length;
   refreshHome = renderHome($("#home"), {
     connected: Boolean(connection), icon: uiIcon, available: availablePage, visit: navigate,
+    gresOptions: { listTool, positionListTool, visibility: target?.gresVisibility },
     queries, read: (op, mode, signal) => {
       const load = item => lists.list(target, item, mode, signal);
       return op === queue ? jobCounts(load, states, queue, signal) : load(op);
@@ -1508,6 +1510,7 @@ function listHeader(head, fields, view, refresh, filters, getRows) {
   head.append(el("th",t("Actions")));
 }
 let nextToolId = 0;
+let toolAnchor;
 function closeListTool(restoreFocus = false) {
   const button = $('.list-toggle[aria-expanded="true"]');
   if (!button) return;
@@ -1520,6 +1523,7 @@ function positionListTool() {
   if (!button) return;
   const panel = button.nextElementSibling;
   const rect = button.getBoundingClientRect();
+  toolAnchor = rect;
   const below = window.innerHeight - rect.bottom - 16;
   const above = rect.top - 16;
   panel.style.removeProperty("max-height");
@@ -1541,8 +1545,13 @@ document.addEventListener("keydown", e => {
     closeListTool(true);
   }
 });
-for (const container of [$("main"), $("#taskScroll")])
-  container.addEventListener("scroll", () => closeListTool());
+for (const container of [$("main"), $("#taskScroll")]) {
+  container.addEventListener("scroll", () => {
+    // Hiding rows can shorten the page. Keep a menu already repositioned for that change.
+    const rect = $('.list-toggle[aria-expanded="true"]')?.getBoundingClientRect();
+    if (rect && (rect.top !== toolAnchor?.top || rect.left !== toolAnchor?.left)) closeListTool();
+  });
+}
 document.addEventListener("scroll", event => {
   if (event.target.matches?.(".overflow")) closeListTool();
 }, true);

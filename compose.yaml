@@ -1,6 +1,6 @@
 services:
   slurm-panel:
-    image: ${PANEL_IMAGE:-ghcr.io/slurmkit/slurm-panel:0.4.0}
+    image: ${PANEL_IMAGE:-ghcr.io/slurmkit/slurm-panel:0.5.0}
     platform: linux/amd64
     ports:
       - "${PANEL_BIND_IP:-127.0.0.1}:8765:8765"

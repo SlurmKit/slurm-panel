@@ -8,6 +8,8 @@ On **Home**, choose **Connect to cluster** to get started. After connecting, sel
 
 Below **Quick actions**, **Generic resources (GRES)** shows allocations and configured totals across the nodes you can see. Model details start collapsed. Select a resource such as **GPU** to compare models. Refreshing the data keeps your selection open.
 
+Use the sliders button beside **Generic resources (GRES)** to choose which resource groups appear on Home. Check several groups, select **Only** beside one group, or use **Show all** to reset. For long lists, search by resource or model name. Searching for `h100` finds the GPU group and keeps its totals across all models. The panel remembers hidden groups for each connection and shows new groups by default.
+
 **Unallocated** is the difference between configured and allocated counts. Node state, reservations and scheduling rules can still limit what a job can use. A dash indicates an unknown or inapplicable count, including resources configured with [`no_consume`](https://slurm.schedmd.com/gres.html).
 
 Select the gear in the lower-left corner to open Settings (`#/settings`) and change the theme and language. The panel remembers both on this device.
