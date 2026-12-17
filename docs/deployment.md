@@ -4,6 +4,10 @@
 
 Before deploying the panel, [enable the Slurm REST API](slurm-rest-api.md) and [verify access](slurm-rest-api.md#verify-the-api) from the network where the panel will run.
 
+## Cloudflare Workers
+
+[Deploy from GitHub or Wrangler](cloudflare-workers.md) to serve the web UI from Cloudflare. The browser needs HTTPS access to the Slurm API and permission to make cross-origin requests. If only the server can reach Slurm, run the Go server or Docker container in that network.
+
 ## Go HTTP server
 
 Run `go run ./apps/server` from the repository root. The server listens on `127.0.0.1:8765` by default. Use `--bind` and `--port` to change the listener, and `--endpoint` to prefill the Slurm REST endpoint. Run `go run ./apps/server --help` for the full list of options.

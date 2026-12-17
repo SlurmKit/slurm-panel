@@ -14,6 +14,7 @@ Slurm Panel 是面向 [Slurm Workload Manager](https://slurm.schedmd.com/) 的�
 | macOS | [Apple Silicon (.zip)](https://github.com/SlurmKit/slurm-panel/releases/download/v0.4.0/slurm-panel-desktop-v0.4.0-macos-arm64.zip) · [Intel (.zip)](https://github.com/SlurmKit/slurm-panel/releases/download/v0.4.0/slurm-panel-desktop-v0.4.0-macos-amd64.zip) |
 | Linux | [amd64 (.deb)](https://github.com/SlurmKit/slurm-panel/releases/download/v0.4.0/slurm-panel-desktop-v0.4.0-linux-amd64.deb) · [arm64 (.deb)](https://github.com/SlurmKit/slurm-panel/releases/download/v0.4.0/slurm-panel-desktop-v0.4.0-linux-arm64.deb) |
 | Docker (Linux amd64) | `docker pull ghcr.io/slurmkit/slurm-panel:0.4.0` |
+| Cloudflare Workers | [![部署到 Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/SlurmKit/slurm-panel) · [部署指南](docs/zh-CN/cloudflare-workers.md) |
 
 [发布说明与 SHA-256 校验文件](https://github.com/SlurmKit/slurm-panel/releases/tag/v0.4.0) · [所有版本](https://github.com/SlurmKit/slurm-panel/releases)
 
@@ -54,6 +55,10 @@ docker run -d -p 127.0.0.1:8765:8765 ghcr.io/slurmkit/slurm-panel:0.4.0
 
 打开 <http://127.0.0.1:8765>。Docker Compose 部署、离线安装、源码构建和反向代理配置见[部署指南](docs/zh-CN/deployment.md)。
 
+### Cloudflare Workers
+
+可直接从 GitHub [部署静态面板](docs/zh-CN/cloudflare-workers.md)。浏览器通过 HTTPS 直连 Slurm REST API，API 网关需要通过 CORS 允许面板来源。访问内网集群时，用户需要先连接内网或 VPN。
+
 ### 连接集群
 
 填写 Slurm REST API 地址（如经过网关，请包含路径前缀），然后粘贴 JWT。如果集群允许用户自行生成令牌，可在 Slurm 环境中运行 `scontrol token lifespan=86400`，申请有效期为 24 小时的令牌。表单也接受完整的 `SLURM_JWT=...`。选择「连接集群」后，面板会发现可用资源和 API 版本。
@@ -65,6 +70,7 @@ docker run -d -p 127.0.0.1:8765:8765 ghcr.io/slurmkit/slurm-panel:0.4.0
 | [桌面版](docs/zh-CN/desktop.md) | 安装、系统 WebView 和打包 |
 | [启用 Slurm REST API](docs/zh-CN/slurm-rest-api.md) | 配置 `slurmrestd`、签发 JWT 和验证访问权限 |
 | [部署](docs/zh-CN/deployment.md) | 容器、离线镜像、反向代理和嵌入 |
+| [Cloudflare Workers](docs/zh-CN/cloudflare-workers.md) | 一键部署、关联 GitHub 和配置 API 网关 |
 | [使用](docs/zh-CN/usage.md) | 凭据、API 版本、资源操作和链接参数 |
 | [架构（英文）](docs/architecture.md) | 共享界面、Go 后端和 Wails 集成 |
 

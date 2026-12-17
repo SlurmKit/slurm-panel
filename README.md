@@ -14,6 +14,7 @@ Slurm Panel is a modern desktop and web dashboard for [Slurm Workload Manager](h
 | macOS | [Apple Silicon (.zip)](https://github.com/SlurmKit/slurm-panel/releases/download/v0.4.0/slurm-panel-desktop-v0.4.0-macos-arm64.zip) · [Intel (.zip)](https://github.com/SlurmKit/slurm-panel/releases/download/v0.4.0/slurm-panel-desktop-v0.4.0-macos-amd64.zip) |
 | Linux | [amd64 (.deb)](https://github.com/SlurmKit/slurm-panel/releases/download/v0.4.0/slurm-panel-desktop-v0.4.0-linux-amd64.deb) · [arm64 (.deb)](https://github.com/SlurmKit/slurm-panel/releases/download/v0.4.0/slurm-panel-desktop-v0.4.0-linux-arm64.deb) |
 | Docker (Linux amd64) | `docker pull ghcr.io/slurmkit/slurm-panel:0.4.0` |
+| Cloudflare Workers | [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/SlurmKit/slurm-panel) · [Deployment guide](docs/cloudflare-workers.md) |
 
 [Release notes and SHA-256 checksums](https://github.com/SlurmKit/slurm-panel/releases/tag/v0.4.0) · [All releases](https://github.com/SlurmKit/slurm-panel/releases)
 
@@ -54,6 +55,10 @@ docker run -d -p 127.0.0.1:8765:8765 ghcr.io/slurmkit/slurm-panel:0.4.0
 
 Open <http://127.0.0.1:8765>. See the [deployment guide](docs/deployment.md) for Docker Compose, offline installation, source builds, and reverse proxy configuration.
 
+### Cloudflare Workers
+
+[Deploy the static dashboard](docs/cloudflare-workers.md) from GitHub. Each browser connects directly to your Slurm REST API over HTTPS. The API gateway must allow the dashboard origin through CORS. For a private cluster, users need network access, such as a VPN.
+
 ### Connect to Slurm
 
 Enter your Slurm REST API URL, including any gateway path prefix, and paste your JWT. If your cluster allows users to issue tokens, run `scontrol token lifespan=86400` in your Slurm environment to request a token valid for 24 hours. The form also accepts a full `SLURM_JWT=...` assignment. Select **Connect to cluster** to discover the available resources and API versions.
@@ -65,6 +70,7 @@ Enter your Slurm REST API URL, including any gateway path prefix, and paste your
 | [Desktop](docs/desktop.md) | Installation, system WebViews, and packaging |
 | [Enable the Slurm REST API](docs/slurm-rest-api.md) | Configure `slurmrestd`, issue JWTs, and verify access |
 | [Deployment](docs/deployment.md) | Containers, offline images, reverse proxies, and embedding |
+| [Cloudflare Workers](docs/cloudflare-workers.md) | One-click deployment, Git integration, and API gateway configuration |
 | [Usage](docs/usage.md) | Credentials, API versions, resource operations, and link parameters |
 | [Architecture](docs/architecture.md) | Shared dashboard, Go backend, and Wails integration |
 

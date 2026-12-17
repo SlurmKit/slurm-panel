@@ -4,6 +4,10 @@
 
 部署面板前，请先[启用 Slurm REST API](slurm-rest-api.md)，再从面板所在的网络环境[验证 API](slurm-rest-api.md#验证-api)。
 
+## Cloudflare Workers
+
+通过 [GitHub 或 Wrangler 部署](cloudflare-workers.md)，由 Cloudflare 托管静态面板。浏览器需要能通过 HTTPS 访问 Slurm API，且网关允许跨域请求。如果只有服务端能访问集群，可在该网络中运行 Go 服务或 Docker 容器。
+
 ## Go HTTP 服务
 
 从仓库根目录运行 `go run ./apps/server`。服务默认监听 `127.0.0.1:8765`。通过 `--bind` 和 `--port` 可以调整监听地址与端口，通过 `--endpoint` 可以预填 Slurm REST API 地址。完整选项见 `go run ./apps/server --help`。
