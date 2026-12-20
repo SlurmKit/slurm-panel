@@ -358,7 +358,12 @@ export function bodyEditor(root, schema, resolve, translate, initial, resource =
       function add(key, v, preview, destination) {
         const property = resolve(props[key]);
         const required = requiredFields.has(key);
-        const label = inputLabel(key, parent !== root);
+        // A reservation batch contains reservation objects below `reservations`.
+        // Their name is still the reservation name. Only the name inside a TRES
+        // item needs the resource-specific label.
+        const label = inputLabel(key, reservation && key === "name"
+          ? container === "tres"
+          : false);
         const title = required ? label + " *" : label;
         const scalar = ["string", "integer", "number", "boolean"].includes(property.type);
         const row = element("fieldset");

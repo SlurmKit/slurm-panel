@@ -3149,7 +3149,7 @@ $("#request").onsubmit = (e) => {
   if (!describe(o).confirm) return execute();
   const parameters = $$("#params [data-key]").filter(i => i.value).map(i => [i.dataset.key, i.value]);
   const detail = body && $("#bodyFields").classList.contains("guided-fields")
-    ? reviewRequest(body, parameters, key => formLabel(resourcePath(o), key))
+    ? reviewRequest(body, parameters, (key, nested) => formLabel(resourcePath(o), key, t, nested))
     : reviewChanges(body, parameters, note, changes);
   confirmAction($("#opName").textContent, detail, undefined, execute);
 };

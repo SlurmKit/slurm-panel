@@ -76,20 +76,21 @@ function jsonSection(body) {
 // scripts out of the way of the actual resource and scheduling choices.
 export function reviewFields(body, label) {
   const fields = [];
-  function visit(value, key, name) {
+  function visit(value, key, name, path = []) {
     if (value === undefined) return;
     if (value && typeof value === "object" && !isSlurmNumber(value) && Object.keys(value).length) {
       if (Array.isArray(value) && value.every(item => typeof item === "string")) {
         fields.push([name, value.join(key === "environment" ? "\n" : ", "), key]);
       } else if (Array.isArray(value)) {
-        value.forEach((item, i) => visit(item, key, name + " " + (i + 1)));
+        value.forEach((item, i) => visit(item, key, name + " " + (i + 1), path));
       } else {
         for (const [k, item] of Object.entries(value)) {
-          const field = !key && k === "job" ? "" : label(k);
-          visit(item, k, name ? name + " · " + field : field);
+          const nestedResourceName = k === "name" && path.includes("tres");
+          const field = !key && k === "job" ? "" : label(k, nestedResourceName);
+          visit(item, k, name ? name + " · " + field : field, [...path, k]);
         }
       }
-    } else fields.push([name || label(key), changeValue(value, key), key]);
+    } else fields.push([name || label(key, key === "name" && path.includes("tres")), changeValue(value, key), key]);
   }
   visit(body, "", "");
   return fields;

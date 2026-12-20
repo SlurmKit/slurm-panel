@@ -132,8 +132,24 @@ test('reservation labels distinguish the outer reservation from nested TRES name
     'Reservation name': '预留名称',
     'Resource name': '资源名称',
   }[value] || value), true), '资源名称');
+  assert.equal(formLabel('slurm/reservations', 'name', value => value), 'Reservation name');
   assert.equal(formLabel('slurm/reservations', 'name', value => value, true), 'Resource name');
   assert.equal(formLabel('slurm/job/submit', 'name', value => value, true), 'Job name');
+});
+
+test('reservation confirmation keeps batch names distinct from nested TRES names', () => {
+  const label = (key, nested) => formLabel('slurm/reservations', key, value => value, nested);
+  const fields = reviewFields({
+    name: 'outer',
+    tres: [{name: 'gpu', count: 2}],
+    reservations: [{name: 'batch'}],
+  }, label);
+  assert.deepEqual(fields.map(([name, value]) => [name, value]), [
+    ['Reservation name', 'outer'],
+    ['Trackable resources 1 · Resource name', 'gpu'],
+    ['Trackable resources 1 · count', '2'],
+    ['Reservations 1 · Reservation name', 'batch'],
+  ]);
 });
 
 test('server hints stay actionable and never replace an authentication error', () => {
