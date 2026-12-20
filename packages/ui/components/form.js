@@ -22,10 +22,13 @@ const jobFields = ["name", "partition", "account", "qos", "reservation", "time_l
   "tasks", "cpus_per_task", "nodes", "memory_per_node", "memory_per_cpu"];
 const stringLists = ["node_list", "required_nodes", "excluded_nodes", "accounts", "users", "groups", "allowed_partitions", "licenses"];
 
-export function formLabel(resource, key, translate = t) {
+export function formLabel(resource, key, translate = t, nested = false) {
   const reservation = ["slurm/reservation", "slurm/reservations"].includes(resource);
   if (reservation || ["slurm/job/submit", "slurm/job/allocate"].includes(resource)) {
-    if (key === "name") return translate(reservation ? "Reservation name" : "Job name");
+    if (key === "name") {
+      if (reservation) return translate(nested ? "Resource name" : "Reservation name");
+      return translate("Job name");
+    }
     if (Object.hasOwn(inputLabels, key)) return translate(inputLabels[key]);
   }
   return apiField(key);
@@ -110,7 +113,7 @@ export function bodyEditor(root, schema, resolve, translate, initial, resource =
     "partition", "node_count", "core_count", "node_list", "users", "accounts", "groups",
     "licenses", "tres", "flags", "burst_buffer", "qos", "allowed_partitions",
   ];
-  const inputLabel = key => formLabel(resource, key, translate);
+  const inputLabel = (key, nested = false) => formLabel(resource, key, translate, nested);
   function listField(row, key, label, required) {
     const environment = key === "environment";
     const hosts = ["node_list", "required_nodes", "excluded_nodes"].includes(key);
@@ -355,7 +358,7 @@ export function bodyEditor(root, schema, resolve, translate, initial, resource =
       function add(key, v, preview, destination) {
         const property = resolve(props[key]);
         const required = requiredFields.has(key);
-        const label = inputLabel(key);
+        const label = inputLabel(key, parent !== root);
         const title = required ? label + " *" : label;
         const scalar = ["string", "integer", "number", "boolean"].includes(property.type);
         const row = element("fieldset");

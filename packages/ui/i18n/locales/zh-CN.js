@@ -243,6 +243,7 @@ export default {
   "Allowed partitions": "允许的分区",
   "Reservation": "预留",
   "Reservation name": "预留名称",
+  "Resource name": "资源名称",
   "Search fields": "搜索字段",
   "No matching fields": "没有匹配的字段",
   "Job type": "作业类型",

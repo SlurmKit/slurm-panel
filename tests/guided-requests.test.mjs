@@ -122,6 +122,20 @@ test('confirmation keeps explicit zero, unset, unlimited and empty updates disti
     [['Time limit', 'Unlimited', 'time_limit'], ['Priority', 'Unset', 'priority']]);
 });
 
+test('reservation labels distinguish the outer reservation from nested TRES names', () => {
+  assert.equal(formLabel('slurm/reservation', 'name'), 'Reservation name');
+  assert.equal(formLabel('slurm/reservation', 'name', value => ({
+    'Reservation name': '预留名称',
+    'Resource name': '资源名称',
+  }[value] || value)), '预留名称');
+  assert.equal(formLabel('slurm/reservation', 'name', value => ({
+    'Reservation name': '预留名称',
+    'Resource name': '资源名称',
+  }[value] || value), true), '资源名称');
+  assert.equal(formLabel('slurm/reservations', 'name', value => value, true), 'Resource name');
+  assert.equal(formLabel('slurm/job/submit', 'name', value => value, true), 'Job name');
+});
+
 test('server hints stay actionable and never replace an authentication error', () => {
   const result = {errors: [{error_number: 2063, error: 'Job cannot be submitted without the current working directory specified.'}]};
   assert.equal(requestHint({status: 422, result}).field, 'current_working_directory');
